@@ -1,17 +1,19 @@
 "use client";
 
-// The one page: header, conversation, composer, and the trace drawer beside them.
+// The one page: header, conversation, composer (or the voice panel), and the trace drawer.
 
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 
 import { Composer } from "@/components/Composer";
 import { Conversation } from "@/components/Conversation";
 import { Drawer } from "@/components/Drawer";
 import { Header } from "@/components/Header";
+import { VoicePanel } from "@/components/VoicePanel";
 import { loadSession, streamTurn } from "@/lib/chat";
 import { initialState, reduceEvent } from "@/lib/reduce";
 import { getSessionId, newSessionId } from "@/lib/session";
 import type { Debug, Mode } from "@/lib/types";
+import { useVoice } from "@/lib/useVoice";
 
 const OFFLINE = "Can't reach the server. Check your connection and try again.";
 
@@ -23,6 +25,15 @@ function activeDebug(debug: Debug): Partial<Debug> {
 export default function Home() {
   const [state, dispatch] = useReducer(reduceEvent, undefined, () => initialState());
   const [drawerOpen, setDrawerOpen] = useState(true);
+  const [voiceOn, setVoiceOn] = useState(false);
+  // The running turn's fetch, so a barge-in can cut it off.
+  const running = useRef<AbortController | null>(null);
+
+  const voice = useVoice({
+    onUtterance: (text) => send(text, "voice"),
+    onBargeIn: () => running.current?.abort(),
+    onTiming: (timing) => dispatch({ type: "voiceTiming", timing }),
+  });
 
   // The session id lives in localStorage, which only exists in the browser.
   useEffect(() => {
@@ -32,16 +43,33 @@ export default function Home() {
   }, []);
 
   async function send(text: string, mode: Mode = "chat") {
-    if (state.busy || !state.sessionId) return;
+    // A typed message waits for the reply; a spoken one may follow a barge-in, which already stopped it.
+    if (!state.sessionId || (mode === "chat" && state.busy)) return;
+    const controller = new AbortController();
+    running.current = controller;
+    const turn = state.turns.length + 1;
     dispatch({ type: "send", text, mode });
     try {
       const request = { session_id: state.sessionId, text, mode, debug: activeDebug(state.debug) };
-      await streamTurn(request, dispatch);
+      await streamTurn(request, (event) => {
+        dispatch(event);
+        if (mode === "voice" && event.type === "token") voice.feed(event.text);
+      }, controller.signal);
     } catch {
-      dispatch({ type: "error", kind: "network", message: OFFLINE, recoverable: true });
+      if (!controller.signal.aborted) dispatch({ type: "error", kind: "network", message: OFFLINE, recoverable: true });
     } finally {
-      dispatch({ type: "end" });
+      if (mode === "voice" && running.current === controller) voice.finish();
+      dispatch({ type: "end", turn });
     }
+  }
+
+  async function startVoice() {
+    if (await voice.start()) setVoiceOn(true);
+  }
+
+  function stopVoice() {
+    voice.stop();
+    setVoiceOn(false);
   }
 
   return (
@@ -58,10 +86,17 @@ export default function Home() {
             <Conversation turns={state.turns} busy={state.busy} onQuickReply={(text) => send(text)} />
           </div>
           <div className="sticky bottom-0">
-            <Composer busy={state.busy} onSend={(text) => send(text)} />
+            {voiceOn ? (
+              <VoicePanel state={voice.state} heard={voice.heard} interim={voice.interim}
+                mic={voice.analysers.mic} speaker={voice.analysers.speaker} onTypeInstead={stopVoice} />
+            ) : (
+              <Composer busy={state.busy} onSend={(text) => send(text)} onVoice={startVoice} voiceError={voice.error} />
+            )}
           </div>
         </main>
-        {drawerOpen && <Drawer state={state} onDebug={(debug) => dispatch({ type: "debug", debug })} />}
+        {drawerOpen && (
+          <Drawer state={state} voiceUsage={voice.usage} onDebug={(debug) => dispatch({ type: "debug", debug })} />
+        )}
       </div>
     </div>
   );

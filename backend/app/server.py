@@ -3,6 +3,7 @@
     browser ── POST /chat ──────────► turn_events() ──► SSE: one "data: {json}" line per event
             ── GET /sessions/{id} ──► history + facts + saved traces (rebuilds the page on refresh)
             ── GET /health ─────────► is the database up, which models are configured
+            ── GET /voice/token, POST /voice/tts ─► Deepgram (see voice.py)
 
 Chat and voice both post to /chat with the same session id, so they share one LangGraph thread and
 one memory. Endpoints are plain `def`: FastAPI runs them, and the streaming generator, in a thread,
@@ -18,22 +19,24 @@ import json
 import logging
 import threading
 from collections.abc import Callable, Iterator
-from typing import Literal
+from typing import Annotated, Literal
 
+import httpx
 from fastapi import FastAPI, HTTPException, Path
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from langgraph.graph.state import CompiledStateGraph
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field
 
 from app import db
 from app.agent import FACT_KEYS, build_agent
 from app.config import (
     FALLBACK_MODEL, FRONTEND_ORIGIN, MAX_INPUT_CHARS, MAX_TURNS_PER_SESSION, MODEL, SESSION_PATTERN,
-    TURN_WAIT_SECONDS,
+    TTS_MAX_CHARS, TURN_WAIT_SECONDS,
 )
 from app.events import history, turn_events
 from app.models import load_models
+from app.voice import deepgram_token, speech
 
 log = logging.getLogger(__name__)
 
@@ -41,10 +44,18 @@ log = logging.getLogger(__name__)
 TRACE_TYPES = {"step", "trace", "sources", "check", "error"}
 
 BUSY_MESSAGE = "A reply is still in progress. Try again in a moment."
+VOICE_DOWN = "Voice is unavailable right now. You can keep typing."
 LIMIT_MESSAGE = "This conversation has reached its limit. Start a new conversation."
 
 # session id -> {"lock": the turn lock, "stop": the running turn's stop flag, or None}
 TURNS: dict[str, dict] = {}
+
+
+def not_blank(value: str) -> str:
+    """The text without surrounding spaces; blank text is refused before it costs a model call."""
+    if not value.strip():
+        raise ValueError("text is blank")
+    return value.strip()
 
 
 class Debug(BaseModel):
@@ -56,17 +67,14 @@ class Debug(BaseModel):
 class ChatRequest(BaseModel):
     """One customer message, typed or spoken."""
     session_id: str = Field(pattern=SESSION_PATTERN)
-    text: str = Field(min_length=1, max_length=MAX_INPUT_CHARS)
+    text: Annotated[str, Field(min_length=1, max_length=MAX_INPUT_CHARS), AfterValidator(not_blank)]
     mode: Literal["chat", "voice"] = "chat"
     debug: Debug = Debug()
 
-    @field_validator("text")
-    @classmethod
-    def not_blank(cls, value: str) -> str:
-        """The text without surrounding spaces; blank text is refused before it costs a model call."""
-        if not value.strip():
-            raise ValueError("text is blank")
-        return value.strip()
+
+class SpeakRequest(BaseModel):
+    """One sentence of the agent's reply to speak aloud."""
+    text: Annotated[str, Field(min_length=1, max_length=TTS_MAX_CHARS), AfterValidator(not_blank)]
 
 
 def start_turn(session_id: str) -> threading.Event | None:
@@ -116,9 +124,12 @@ def create_app(
     save_trace: Callable[[str, int, dict], None],
     load_traces: Callable[[str], list[dict]],
     check_db: Callable[[], bool] = lambda: True,
+    http: httpx.Client | None = None,
 ) -> FastAPI:
     """The API around an agent and a place to keep traces; tests pass in-memory versions of both."""
     app = FastAPI(title="Lumen support agent")
+    # One client for Deepgram, reusing connections; tests pass one with a fake transport.
+    client = http or httpx.Client(timeout=10)
     app.add_middleware(CORSMiddleware, allow_origins=[FRONTEND_ORIGIN], allow_methods=["GET", "POST"],
                        allow_headers=["*"])
 
@@ -177,6 +188,25 @@ def create_app(
     def health() -> dict:
         """Whether the database answers, and which models the agent will use."""
         return {"ok": True, "db": check_db(), "models": [MODEL, FALLBACK_MODEL]}
+
+    @app.get("/voice/token")
+    def voice_token() -> dict:
+        """A short-lived Deepgram key for the browser's speech-to-text socket."""
+        try:
+            return deepgram_token(client)
+        except Exception:  # the boundary: no voice is a 502 with a message, never a crash
+            log.exception("could not get a Deepgram token")
+            raise HTTPException(status_code=502, detail=VOICE_DOWN)
+
+    @app.post("/voice/tts")
+    def voice_tts(request: SpeakRequest) -> Response:
+        """One sentence of the reply as mp3 audio."""
+        try:
+            audio = speech(client, request.text)
+        except Exception:  # the boundary: the reply text is still on screen without the audio
+            log.exception("text-to-speech failed")
+            raise HTTPException(status_code=502, detail=VOICE_DOWN)
+        return Response(content=audio, media_type="audio/mpeg")
 
     return app
 

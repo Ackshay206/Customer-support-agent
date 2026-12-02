@@ -1,8 +1,9 @@
-import { TOOL_NAMES } from "@/lib/config";
+import { FIRST_AUDIO_TARGET_MS, TOOL_NAMES, VOICE_PRICES } from "@/lib/config";
 import { formatCost, formatMs, formatTokens } from "@/lib/format";
 import type { ChatState, Debug, LlmTrace, ToolTrace, Trace, Turn } from "@/lib/types";
+import type { VoiceUsage } from "@/lib/useVoice";
 
-type Props = { state: ChatState; onDebug: (debug: Debug) => void };
+type Props = { state: ChatState; voiceUsage: VoiceUsage; onDebug: (debug: Debug) => void };
 
 const STATUS_STYLE: Record<string, string> = {
   ok: "text-ok", done: "text-ok", failed: "text-bad", refused: "text-warn", not_run: "text-muted",
@@ -87,6 +88,17 @@ function TurnTrace({ turn, index, open }: { turn: Turn; index: number; open: boo
       </summary>
       <ul className="flex flex-col gap-2 px-3 pb-3">
         {turn.traces.map((trace, traceIndex) => <TraceRow key={traceIndex} trace={trace} />)}
+        {turn.voice?.toFirstAudio !== undefined && (
+          <li className="rounded-lg border border-line px-3 py-2 text-[13px]">
+            Speech end → first audio <span className="font-mono">{formatMs(turn.voice.toFirstAudio)}</span>
+            <span className={`ml-2 text-xs ${turn.voice.toFirstAudio <= FIRST_AUDIO_TARGET_MS ? "text-ok" : "text-warn"}`}>
+              target {formatMs(FIRST_AUDIO_TARGET_MS)}
+            </span>
+            {turn.voice.toFirstToken !== undefined && (
+              <div className="font-mono text-xs text-muted">first token {formatMs(turn.voice.toFirstToken)}</div>
+            )}
+          </li>
+        )}
         {turn.check && (
           <li className="rounded-lg border border-line px-3 py-2 text-[13px]">
             Check · {turn.check.cited} cited · {turn.check.valid} valid
@@ -127,7 +139,12 @@ function DebugSwitches({ debug, onDebug }: { debug: Debug; onDebug: (debug: Debu
   );
 }
 
-export function Drawer({ state, onDebug }: Props) {
+// The voice estimate: speech-to-text minutes and text-to-speech characters at Deepgram's list prices.
+function voiceCost(usage: VoiceUsage): number {
+  return (usage.sttSeconds / 60) * VOICE_PRICES.sttPerMinute + (usage.ttsChars / 1000) * VOICE_PRICES.ttsPer1kChars;
+}
+
+export function Drawer({ state, voiceUsage, onDebug }: Props) {
   const { session, facts } = state;
   return (
     <aside className="flex w-full flex-col gap-5 border-l border-line bg-surface px-5 py-6 lg:w-[420px]" aria-label="Trace">
@@ -140,6 +157,12 @@ export function Drawer({ state, onDebug }: Props) {
         <Stat label="Cost" value={formatCost(session.cost)} />
         <Stat label="Turns" value={String(session.turns ?? 0)} />
         <Stat label="Avg latency" value={formatMs(session.avg_ms ?? 0)} />
+        {(voiceUsage.sttSeconds > 0 || voiceUsage.ttsChars > 0) && (
+          <div className="col-span-2 rounded-lg bg-canvas px-3 py-2 text-xs text-muted">
+            Voice (estimate) · STT {Math.round(voiceUsage.sttSeconds)} s · TTS {formatTokens(voiceUsage.ttsChars)} chars ·{" "}
+            <span className="font-mono text-ink">{formatCost(voiceCost(voiceUsage))}</span>
+          </div>
+        )}
       </section>
       <section>
         <h3 className="m-0 text-[13px] font-semibold">Verified facts</h3>

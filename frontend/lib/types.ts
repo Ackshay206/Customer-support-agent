@@ -67,6 +67,8 @@ export type Turn = {
   totals?: Totals;
   error?: string;
   failed: boolean;
+  // Voice turns only: ms from the end of the customer's speech to the first token and first audio.
+  voice?: { toFirstToken?: number; toFirstAudio?: number };
 };
 
 export type Debug = { fail_tool: string | null; fail_model: "primary" | "all" | null };

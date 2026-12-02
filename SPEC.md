@@ -504,7 +504,8 @@ These live in the drawer and are sent with each `/chat` request as `debug`, then
 ### 8.3 Speaking
 
 - As tokens stream in, `splitSentences()` cuts the reply into sentences. Each finished sentence goes
-  to `POST /voice/tts`, which streams Deepgram Aura audio back.
+  to `POST /voice/tts`, which returns that sentence as a whole Deepgram Aura mp3. Clips are one
+  sentence long, so streaming the bytes would save little and add failure modes.
 - The browser plays the clips in order through a Web Audio `AnalyserNode`. The agent's transcript is
   the streamed text, so both sides have live transcripts.
 - Steps ("Checking your plan…") show in the voice panel just as they do in chat. The model's own
@@ -700,7 +701,7 @@ behind it. The README shows the table.
 
 | Variable | Where | Notes |
 |---|---|---|
-| `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `DEEPGRAM_API_KEY` | Render | Never sent to the browser; Deepgram gets a temporary key instead. `GOOGLE_API_KEY` is the key with credits (agent and embeddings); the OpenAI key is only for the fallback. |
+| `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `DEEPGRAM_API_KEY` | Render | Never sent to the browser; Deepgram gets a temporary key instead, so the Deepgram key needs the **Member** role or higher (it mints 60-second keys through `/v1/auth/grant`). `GOOGLE_API_KEY` is the key with credits (agent and embeddings); the OpenAI key is only for the fallback. |
 | `DATABASE_URL` | Render | Supabase **Session pooler** connection string. Enable the `vector` extension in the dashboard. The code turns on row-level security for every table it creates, including LangGraph's four checkpoint tables (W11a.2's "one security step"), so Supabase's public web API can't read them. |
 | `MODEL`, `FALLBACK_MODEL`, `EMBED_MODEL` | Render | Defaults in `config.py` |
 | `FRONTEND_ORIGIN` | Render | CORS |

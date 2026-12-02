@@ -78,7 +78,7 @@ the previous phase.
 |---|---|
 | 1 | Nothing. All unit tests run without keys. `GOOGLE_API_KEY` and `OPENAI_API_KEY` in `backend/.env` are needed only for the optional terminal smoke test. |
 | 2 | `backend/.env` with `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `DATABASE_URL`. `DATABASE_URL` is Supabase's pooled connection string. |
-| 5 | `DEEPGRAM_API_KEY` in `backend/.env`, and Chrome with a microphone for the manual voice check |
+| 5 | `DEEPGRAM_API_KEY` in `backend/.env`, from a key with the **Member** role (needed to mint the browser's temporary keys), and Chrome with a microphone for the manual voice check |
 | 6 | A GitHub push of `main` by the owner, plus Render and Vercel accounts |
 
 ---
