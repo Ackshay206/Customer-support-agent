@@ -1,0 +1,27 @@
+# Render Blueprint for the backend API. In Render: New → Blueprint → pick this repo.
+# Secrets are entered in the dashboard (sync: false), never committed.
+services:
+  - type: web
+    name: lumen-support-api
+    runtime: python
+    rootDir: backend
+    # Free sleeps after ~15 idle minutes and takes ~50 s to wake; switch to starter while reviewers test.
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # One worker: the per-session turn lock (barge-in) lives in the process.
+    startCommand: uvicorn app.server:build --factory --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: DEEPGRAM_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      # The Vercel URL of the frontend, e.g. https://lumen-support.vercel.app (CORS allows only this).
+      - key: FRONTEND_ORIGIN
+        sync: false
