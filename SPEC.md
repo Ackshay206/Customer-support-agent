@@ -176,13 +176,20 @@ def account_problem(state: SupportState, call: dict) -> str | None:
 | `credit` | no | up to $200 | up to $2,000 |
 | `plan_change` | yes | yes | yes |
 
+The credit limit caps the **total** the agent credits one customer in a session, not each credit on its
+own. Otherwise two $150 credits would get around a $200 limit. The guard adds the customer's earlier
+credits from `data.LOG` to the amount requested.
+
 Because privacy is checked in code, the model can't read or change another customer's account, even
 if the customer types someone else's ID or the prompt is attacked. Scenario 3 (expired contract) is
 refused by code, not by the model following the prompt. (R5)
 
 If the model sends `verify_identity` and an account tool in one message, the guard refuses both and
-the model tries again one step at a time. That costs one extra round now and then. The prompt asks for
-one step at a time, so it's rare.
+the model tries again one step at a time. That holds even when a customer is already verified:
+otherwise a message that verifies a new customer and reads the old customer's account in the same
+step would mix the two customers' facts. A message with more than one `apply_action` is refused the
+same way, so two credits in one step can't each slip under the limit. These cost one extra round now
+and then. The prompt asks for one step at a time, so it's rare.
 
 ### 3.4 Remember
 
@@ -431,7 +438,8 @@ the drawer survives a refresh like the conversation does.
 
 | Failure | Handling | The user sees |
 |---|---|---|
-| Model timeout, 5xx, per-minute 429 | `call_model()` retries with backoff (`LLM_TIMEOUT = 20` s, `LLM_TRIES = 3`, `RETRY_BASE = 1` s). SDK retries are off (`max_retries=0`), so every retry is our own and shows in the trace. | A brief delay. The drawer shows each failed attempt. |
+| Model 5xx or per-minute 429 | `call_model()` retries with backoff (`LLM_TRIES = 3`, `RETRY_BASE = 1` s). SDK retries are off (`max_retries=0`), so every retry is our own and shows in the trace. | A brief delay. The drawer shows each failed attempt. |
+| Model timeout (`LLM_TIMEOUT = 20` s) | No retry: `call_model()` moves to the fallback at once. Three 20 s attempts would keep a voice user waiting a minute. | A reply from GPT after one timeout. The drawer shows the timeout. |
 | Gemini daily quota used up | `call_model()` moves to the fallback right away. A per-day limit won't clear by waiting, so retrying only adds delay. | A normal reply from GPT. The drawer shows "Gemini daily quota reached → gpt-4.1-mini". |
 | Primary model still failing | `call_model()` moves to the fallback model (another provider) | A normal reply. The drawer shows which model answered and why. |
 | Both models failing | `call_model()` returns `None`, and the assistant node replies with `FALLBACK_MESSAGE` as an `AIMessage`, so the graph ends cleanly and the session stays usable | "I'm having trouble reaching my systems right now. Your conversation is saved; try again in a moment, or I can open a ticket." plus an `error` event |

@@ -1,0 +1,62 @@
+"""Tunable settings for the agent, each with the reason for its value.
+
+Everything a reviewer might want to change without reading the graph lives here:
+model names, retry limits, prices and the wording of the step labels.
+"""
+import os
+from datetime import date
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# Cheap, fast Gemini model; env override lets the owner swap models without code changes.
+# "or" rather than a getenv default: a blank value copied from .env.example means use the default.
+MODEL = os.getenv("MODEL") or "google_genai:gemini-3.5-flash-lite"
+# A different provider, so one vendor outage doesn't take the agent down.
+FALLBACK_MODEL = os.getenv("FALLBACK_MODEL") or "openai:gpt-4.1-mini"
+
+# A voice user will not wait longer than this for one model call.
+LLM_TIMEOUT = 20
+# Three tries ride out a rate-limit blip without making the user wait a minute.
+LLM_TRIES = 3
+# Seconds before the first retry; doubles on each later one.
+RETRY_BASE = 1
+# Enough for a verify, lookup, policy search and action with room to spare; stops runaway loops.
+RECURSION_LIMIT = 24
+
+# The mock data is fixed to this day so contract dates and tests never drift.
+DEMO_TODAY = date(2026, 12, 1)
+
+# USD per million (input, output) tokens, keyed by the bare model name.
+# Source: https://aistudio.google.com/docs/pricing (gemini-3.5-flash-lite $0.30 in / $2.50 out,
+# gemini-embedding-001 $0.15 in, no output charge) and https://developers.openai.com/api/docs/pricing
+# (gpt-4.1-mini $0.40 in / $1.60 out), standard paid tier, checked 2026-12-02.
+PRICES: dict[str, tuple[float, float]] = {
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+    "gpt-4.1-mini": (0.40, 1.60),
+    "gemini-embedding-001": (0.15, 0.0),
+}
+
+# What the UI shows while a tool runs; {action} is filled in for apply_action.
+TOOL_LABELS: dict[str, str] = {
+    "verify_identity": "Verifying identity",
+    "get_subscription": "Checking your plan",
+    "get_contract_status": "Checking contract status",
+    "search_policy": "Searching policies",
+    "apply_action": "Applying {action}",
+    "escalate_to_human": "Opening a ticket",
+}
+
+# Used in "The {system} didn't respond..." notes when a tool fails.
+SYSTEM_NAMES: dict[str, str] = {
+    "verify_identity": "identity service",
+    "get_subscription": "billing system",
+    "get_contract_status": "contracts system",
+    "search_policy": "policy search",
+    "apply_action": "billing system",
+    "escalate_to_human": "ticketing system",
+}
+
+# Tools that touch a customer's account, so they need a verified identity first.
+ACCOUNT_TOOLS = {"get_subscription", "get_contract_status", "apply_action"}

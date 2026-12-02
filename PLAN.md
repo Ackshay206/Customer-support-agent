@@ -65,7 +65,7 @@ the task that owns the code.
 | 3 | Claude | Each task goes to a **fresh implementer subagent** with: this plan's Global Constraints, the task's text, and pointers to SPEC/CLAUDE.md. It works test-first and leaves its changes uncommitted. |
 | 4 | Claude | After each task, runs the full test suite. The next task starts only when it's green. |
 | 5 | Claude | After the last task, a **fresh reviewer subagent** checks the phase against SPEC, CLAUDE.md style and the Review Focus, using `git status --porcelain` for the file list. A fresh implementer fixes what it finds. |
-| 6 | Claude | Runs the **phase gate** (below) and reports the results and changed files. **Then stops.** |
+| 6 | Claude | Runs the **phase gate** (below), then reports the results, the changed files, and **ready-to-run commands to commit the branch and push it to GitHub**. **Then stops.** |
 | 7 | Owner | Commits on the branch, reviews, merges into `main`, and pushes if they want to. |
 
 Branches: `phase-1-agent-core`, `phase-2-rag`, `phase-3-server`, `phase-4-chat-ui`, `phase-5-voice`,
@@ -292,7 +292,7 @@ def test_messages_for_trace_lists_role_text_and_tool_calls():
 ### Phase 1 gate
 
 - [ ] `cd backend && .venv/bin/python -m pytest -q`: all pass, no network.
-- [ ] If `backend/.env` has the model keys: run `printf "I was charged twice, can I get a credit?\nava@acme.test, PIN 1111\nquit\n" | .venv/bin/python -m app.agent`. The reply should mention a credit and CR-1042. Then repeat with `chen@lumenfans.test, PIN 3333`; the reply should refuse because the contract has expired.
+- [ ] If `backend/.env` has the model keys: run `printf "I was charged twice, can I get a credit?\nava@acme.test, PIN 1111\nquit\n" | .venv/bin/python -m app.agent`. The agent should verify Ava and check her plan and contract. CR-1042 appears only from phase 2 on, because the prompt requires `search_policy` before acting and that tool arrives in phase 2. Then repeat with `chen@lumenfans.test, PIN 3333`; the reply should refuse because the contract has expired.
 - [ ] Reviewer subagent: style and spec pass. Report to the owner and stop.
 
 ---
