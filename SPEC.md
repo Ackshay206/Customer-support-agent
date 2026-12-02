@@ -23,7 +23,7 @@ says what changes if they ask for something else.
 | Frontend | Next.js (App Router), TypeScript, Tailwind, no state library | The email asks for React/Next.js. One page, one reducer. | — |
 | Streaming | SSE over `POST /chat`, read with `fetch` | Replies only flow one way. Voice audio never passes through our backend, except TTS. | WebSockets would only change `server.py` and `lib/chat.ts`. |
 | Memory | `PostgresSaver` on the same Supabase Postgres | Conversations survive restarts and redeploys. It's the W11a.2 / W13a setup I've already run. | — |
-| Hosting | Backend on Render (Docker), frontend on Vercel, Postgres on Supabase | Each is free or cheap and I have deployed to each before. | Any host that runs a container. |
+| Hosting | Backend on Render (native Python runtime, `render.yaml`), frontend on Vercel, Postgres on Supabase | Each is free or cheap and I have deployed to each before. | Any host that runs a container. |
 
 ---
 
@@ -619,7 +619,7 @@ Customer-support-agent/
     policies/       the ~12 policy markdown files
     tests/          pytest, no network
     evals/          scenarios + retrieval questions, run_eval.py, score_eval.py, results/
-    Dockerfile  pyproject.toml
+    requirements.txt  requirements-dev.txt  pytest.ini
   frontend/         §10
 ```
 
@@ -707,7 +707,9 @@ behind it. The README shows the table.
 | `FRONTEND_ORIGIN` | Render | CORS |
 | `NEXT_PUBLIC_API_URL` | Vercel | The backend URL |
 
-- **Backend:** a Dockerfile running `uvicorn app.server:build --factory --workers 1`. The factory
+- **Backend:** Render's Python runtime (`render.yaml`: `pip install -r requirements.txt`, then
+  `uvicorn app.server:build --factory --host 0.0.0.0 --port $PORT --workers 1`). No Dockerfile: it would
+  add nothing for a pure-Python service. The factory
   builds the agent and database pool at startup, not at import, so tests can import `create_app`
   without keys. One worker because of the
   in-process lock, §7.3). The ingest runs once at deploy time and again after policy edits.
