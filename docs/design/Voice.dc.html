@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lumen Support — voice mode</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F5F6F8}
+a{color:#2F55D4}a:hover{color:#1E3FA8}
+.mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace}
+button,select,textarea{font:inherit;color:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid #7C9BFF;outline-offset:2px}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; color: #121826; background: #F5F6F8; min-height: 1500px; display: flex; flex-direction: column">
+
+<header style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 24px; background: #FFFFFF; border-bottom: 1px solid #E3E6EB">
+  <div style="display: flex; align-items: center; gap: 10px">
+    <span style="width: 32px; height: 32px; border-radius: 9px; background: #121826; display: inline-flex; align-items: center; justify-content: center">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.5" fill="#FFFFFF"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"></path></svg>
+    </span>
+    <div style="display: flex; flex-direction: column; line-height: 1.2">
+      <span style="font-weight: 600; font-size: 15px">Lumen Support</span>
+      <span style="font-size: 12px; color: #646B78">AI assistant · chat or voice</span>
+    </div>
+  </div>
+  <div style="flex: 1 1 auto"></div>
+  <div style="display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-radius: 999px; background: #EAF5EF; color: #17603D; font-size: 13px; font-weight: 500">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="m9 12 2 2 4-4"></path></svg>
+    <span>Verified · Ava Patel</span>
+    <span class="mono" style="font-size: 12px">C-1001</span>
+    <span style="color: #4E8C6C">·</span>
+    <span>Pro</span>
+    <span style="color: #4E8C6C">·</span>
+    <span>Contract active</span>
+  </div>
+  <button style="min-height: 40px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid #D5D9E0; border-radius: 10px; background: #FFFFFF; font-size: 13px; font-weight: 500; cursor: pointer">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>
+    New conversation
+  </button>
+  <button aria-pressed="true" style="min-height: 40px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid #121826; border-radius: 10px; background: #121826; color: #FFFFFF; font-size: 13px; font-weight: 500; cursor: pointer">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M15 3v18"></path></svg>
+    Trace
+  </button>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; align-items: stretch; flex: 1 1 auto">
+
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+  <div style="flex: 1 1 auto; padding: 32px 24px 24px">
+    <div style="max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px">
+
+      <!-- Earlier chat turn, quieted -->
+      <div style="display: flex; gap: 12px; align-items: flex-start; opacity: .62">
+        <span style="flex: none; width: 32px; height: 32px; border-radius: 50%; background: #121826; display: inline-flex; align-items: center; justify-content: center">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.5" fill="#FFFFFF"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg>
+        </span>
+        <div style="display: flex; flex-direction: column; gap: 10px; min-width: 0; flex: 1">
+          <div style="font-size: 13px; color: #4A5363"><span style="font-weight: 600; color: #121826">Lumen Assistant</span> · typed reply</div>
+          <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 14px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E3E6EB">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1E7B4F" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span style="font-size: 14px; font-weight: 600; flex: 1">Credit of $49.00 applied</span>
+            <span class="mono" style="font-size: 13px; padding: 2px 8px; border-radius: 6px; background: #F5F6F8">CR-1042</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 12px; color: #4A5363; font-size: 12px">
+        <span style="flex: 1; height: 1px; background: #D5D9E0"></span>
+        <span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E3E6EB">
+          <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M19 10v1a7 7 0 0 1-14 0v-1"></path><path d="M12 18v4"></path></svg>
+          Switched to voice · same conversation, same memory
+        </span>
+        <span style="flex: 1; height: 1px; background: #D5D9E0"></span>
+      </div>
+
+      <!-- Voice user turn -->
+      <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px">
+        <div style="max-width: 560px; padding: 12px 16px; border-radius: 16px 16px 4px 16px; background: #1B2232; color: #FFFFFF; font-size: 15px; line-height: 1.55">Thanks. Do I need to do anything else for that credit?</div>
+        <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #646B78">
+          <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M19 10v1a7 7 0 0 1-14 0v-1"></path><path d="M12 18v4"></path></svg>
+          Spoken
+        </span>
+      </div>
+
+      <!-- Voice agent turn -->
+      <div style="display: flex; gap: 12px; align-items: flex-start">
+        <span style="flex: none; width: 32px; height: 32px; border-radius: 50%; background: #121826; display: inline-flex; align-items: center; justify-content: center">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.5" fill="#FFFFFF"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg>
+        </span>
+        <div style="display: flex; flex-direction: column; gap: 10px; min-width: 0; flex: 1">
+          <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #646B78">
+            <span style="font-weight: 600; color: #121826">Lumen Assistant</span>
+            <span style="display: inline-flex; align-items: center; gap: 4px">
+              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7"></path><path d="M19 5a10 10 0 0 1 0 14"></path></svg>
+              Spoken
+            </span>
+          </div>
+          <p style="margin: 0; font-size: 15px; line-height: 1.6">No, nothing else. Our credits policy says a credit is applied automatically, so you’ll see it come off your next invoice.</p>
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+            <span style="font-size: 12px; color: #646B78">Sources</span>
+            <button style="display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 10px; border: 1px solid #D5D9E0; border-radius: 8px; background: #FFFFFF; font-size: 12px; cursor: pointer">
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4A5363" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path></svg>
+              <span>Refunds &amp; credits › How credits work</span>
+              <span class="mono" style="color: #646B78">0.77</span>
+            </button>
+            <span style="font-size: 12px; color: #646B78">Voice replies name the policy instead of citing IDs.</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Voice dock -->
+  <div style="padding: 16px 24px 24px; border-top: 1px solid #E3E6EB">
+    <section aria-label="Voice" style="max-width: 760px; margin: 0 auto; border-radius: 20px; background: #121826; color: #FFFFFF; padding: 20px; display: flex; flex-direction: column; gap: 18px">
+
+      <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+        <div role="group" aria-label="Voice state (demo)" style="display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #1E2638">
+          <button onClick="{{goListen}}" aria-pressed="{{pListen}}" style="{{sListen}}">Listening</button>
+          <button onClick="{{goThink}}" aria-pressed="{{pThink}}" style="{{sThink}}">Thinking</button>
+          <button onClick="{{goSpeak}}" aria-pressed="{{pSpeak}}" style="{{sSpeak}}">Speaking</button>
+        </div>
+        <span style="flex: 1"></span>
+        <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #B8C0CF"><span style="width: 10px; height: 10px; border-radius: 3px; background: #7C9BFF"></span>You</span>
+        <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #B8C0CF"><span style="width: 10px; height: 10px; border-radius: 3px; background: {{agentColor}}"></span>Lumen</span>
+      </div>
+
+      <div aria-hidden="true" style="height: 96px; display: flex; align-items: center; justify-content: center; gap: 4px; border-radius: 14px; background: #0B101A; padding: 0 16px; overflow: hidden">
+        <sc-for list="{{bars}}" as="b" hint-placeholder-count="48">
+          <span style="{{b.style}}"></span>
+        </sc-for>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 10px; min-height: 84px">
+        <sc-if value="{{isListen}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 12px; font-weight: 600; color: #7C9BFF">You</span>
+            <p style="margin: 0; font-size: 18px; line-height: 1.5">Is the credit already on <span style="color: #8892A6">my account</span></p>
+            <span style="font-size: 12px; color: #B8C0CF">Grey words are still being heard. Sent when you pause.</span>
+          </div>
+        </sc-if>
+        <sc-if value="{{isThink}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 10px">
+            <div style="display: flex; flex-direction: column; gap: 4px">
+              <span style="font-size: 12px; font-weight: 600; color: #7C9BFF">You</span>
+              <p style="margin: 0; font-size: 18px; line-height: 1.5">Is the credit already on my account?</p>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px">
+              <span style="display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: #1E2638; font-size: 13px">
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7C9BFF" stroke-width="2.5" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.6"></path></svg>
+                Checking your plan…
+              </span>
+            </div>
+          </div>
+        </sc-if>
+        <sc-if value="{{isSpeak}}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 12px; font-weight: 600; color: {{agentColor}}">Lumen</span>
+            <p style="margin: 0; font-size: 18px; line-height: 1.5">Yes, it is. The forty-nine dollar credit, reference C R ten forty-two, is on your account <span style="color: #8892A6">and comes off your next invoice.</span></p>
+            <span style="font-size: 12px; color: #B8C0CF">Start talking any time to interrupt.</span>
+          </div>
+        </sc-if>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+        <button aria-label="Mute microphone" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #343E54; background: transparent; color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; cursor: pointer">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M19 10v1a7 7 0 0 1-14 0v-1"></path><path d="M12 18v4"></path></svg>
+        </button>
+        <span style="font-size: 12px; color: #B8C0CF; flex: 1; min-width: 160px">Headphones keep the agent from hearing itself.</span>
+        <a href="Main.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; border-radius: 12px; border: 1px solid #343E54; color: #FFFFFF; text-decoration: none; font-size: 14px; font-weight: 500">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="6" width="20" height="12" rx="2"></rect><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"></path></svg>
+          Type instead
+        </a>
+        <button onClick="{{stop}}" style="min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 18px; border-radius: 12px; border: 0; background: #FFFFFF; color: #121826; font-size: 14px; font-weight: 600; cursor: pointer">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>
+          {{stopLabel}}
+        </button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<aside aria-label="Trace" style="flex: 1 1 400px; max-width: 480px; min-width: 0; background: #FFFFFF; border-left: 1px solid #E3E6EB; display: flex; flex-direction: column">
+  <div style="display: flex; align-items: center; gap: 8px; padding: 16px 20px; border-bottom: 1px solid #E3E6EB">
+    <span style="font-weight: 600; font-size: 15px; flex: 1">Trace</span>
+    <span style="font-size: 12px; color: #646B78">What the agent did, step by step</span>
+  </div>
+
+  <section style="padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; border-bottom: 1px solid #E3E6EB">
+    <h2 style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #4A5363">Session</h2>
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+      <div style="display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 10px; background: #F5F6F8"><span style="font-size: 11px; color: #4A5363">Tokens</span><span class="mono" style="font-size: 15px; font-weight: 500">7,104</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 10px; background: #F5F6F8"><span style="font-size: 11px; color: #4A5363">Cost</span><span class="mono" style="font-size: 15px; font-weight: 500">$0.0021</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 10px; background: #F5F6F8"><span style="font-size: 11px; color: #4A5363">Turns</span><span class="mono" style="font-size: 15px; font-weight: 500">3</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 10px; background: #F5F6F8"><span style="font-size: 11px; color: #4A5363">Avg latency</span><span class="mono" style="font-size: 15px; font-weight: 500">1.96 s</span></div>
+    </div>
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px dashed #CDD2DA; border-radius: 10px; font-size: 12px">
+      <span style="display: inline-flex; align-items: center; gap: 6px"><span style="font-weight: 600">Voice</span><span style="color: #4A5363">estimate · STT 9 s · TTS 118 chars</span></span>
+      <span class="mono">$0.0029</span>
+    </div>
+  </section>
+
+  <section style="border-bottom: 1px solid #E3E6EB; padding: 0 20px">
+    <div style="min-height: 48px; display: flex; align-items: center; gap: 10px; font-size: 13px">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A5363" stroke-width="2" stroke-linecap="round"><path d="m9 18 6-6-6-6"></path></svg>
+      <span style="font-weight: 600">Turn 1</span><span style="font-size: 12px; color: #4A5363">chat</span><span style="flex: 1"></span><span class="mono" style="font-size: 12px; color: #4A5363">1.36 s</span>
+    </div>
+    <div style="min-height: 48px; display: flex; align-items: center; gap: 10px; font-size: 13px; border-top: 1px solid #F0F1F4">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A5363" stroke-width="2" stroke-linecap="round"><path d="m9 18 6-6-6-6"></path></svg>
+      <span style="font-weight: 600">Turn 2</span><span style="font-size: 12px; color: #4A5363">chat</span><span style="flex: 1"></span><span class="mono" style="font-size: 12px; color: #4A5363">2.84 s</span>
+    </div>
+  </section>
+
+  <section style="padding: 0 20px 20px; display: flex; flex-direction: column; gap: 14px">
+    <div style="min-height: 52px; display: flex; align-items: center; gap: 10px; font-size: 13px">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A5363" stroke-width="2" stroke-linecap="round" style="transform: rotate(90deg)"><path d="m9 18 6-6-6-6"></path></svg>
+      <span style="font-weight: 600">Turn 3</span>
+      <span style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #4A5363">
+        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M19 10v1a7 7 0 0 1-14 0v-1"></path></svg>voice
+      </span>
+      <span style="flex: 1"></span>
+      <span class="mono" style="font-size: 12px; color: #4A5363">1.68 s · 1,618 tok</span>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: #F5F6F8">
+      <div style="display: flex; justify-content: space-between; font-size: 12px"><span style="font-weight: 600">Speech end → first audio</span><span class="mono" style="color: #17603D">1.41 s · under 2 s target</span></div>
+      <div style="position: relative; height: 28px">
+        <span style="position: absolute; left: 0; right: 0; top: 12px; height: 4px; border-radius: 2px; background: #DDE1E8"></span>
+        <span style="position: absolute; left: 0; top: 12px; height: 4px; width: 70.5%; border-radius: 2px; background: {{agentColor}}"></span>
+        <span style="position: absolute; left: 0; top: 7px; width: 14px; height: 14px; border-radius: 50%; background: #FFFFFF; border: 3px solid #7C9BFF; box-sizing: border-box"></span>
+        <span style="position: absolute; left: 29%; top: 7px; width: 14px; height: 14px; border-radius: 50%; background: #FFFFFF; border: 3px solid #2F55D4; box-sizing: border-box"></span>
+        <span style="position: absolute; left: 70.5%; top: 7px; width: 14px; height: 14px; border-radius: 50%; background: #FFFFFF; border: 3px solid {{agentColor}}; box-sizing: border-box"></span>
+        <span style="position: absolute; right: 0; top: 2px; width: 2px; height: 24px; background: #8A93A3"></span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; font-size: 11px; color: #4A5363">
+        <span>Speech end<br><span class="mono" style="color: #121826">0.00 s</span></span>
+        <span>First token<br><span class="mono" style="color: #121826">0.58 s</span></span>
+        <span>First audio<br><span class="mono" style="color: #121826">1.41 s</span></span>
+        <span style="text-align: right">Target<br><span class="mono" style="color: #121826">2.00 s</span></span>
+      </div>
+    </div>
+
+    <ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+      <li style="display: flex; gap: 10px; align-items: flex-start; padding: 6px 0">
+        <span style="flex: none; width: 24px; height: 24px; border-radius: 6px; background: #EEF2FE; color: #2F55D4; display: inline-flex; align-items: center; justify-content: center">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="5" width="14" height="14" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"></path></svg>
+        </span>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+          <div style="display: flex; align-items: baseline; gap: 8px"><span style="font-size: 13px; font-weight: 500; flex: 1">assistant → search_policy</span><span class="mono" style="font-size: 12px; color: #4A5363">388 ms</span></div>
+          <span class="mono" style="font-size: 11px; color: #646B78">mode: voice · facts: Verified customer C-1001, Pro plan, contract active.</span>
+        </div>
+      </li>
+      <li style="display: flex; gap: 10px; align-items: flex-start; padding: 6px 0">
+        <span style="flex: none; width: 24px; height: 24px; border-radius: 6px; background: #F1F2F5; color: #121826; display: inline-flex; align-items: center; justify-content: center">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m21 21-4.3-4.3"></path></svg>
+        </span>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+          <div style="display: flex; align-items: baseline; gap: 8px"><span class="mono" style="font-size: 13px; flex: 1">search_policy</span><span class="mono" style="font-size: 12px; color: #4A5363">521 ms</span></div>
+          <span style="font-size: 12px; color: #4A5363">Best 0.77 · grader <span style="padding: 1px 8px; border-radius: 999px; background: #EAF5EF; color: #17603D; font-weight: 500">answers</span></span>
+        </div>
+      </li>
+      <li style="display: flex; gap: 10px; align-items: flex-start; padding: 6px 0">
+        <span style="flex: none; width: 24px; height: 24px; border-radius: 6px; background: #EEF2FE; color: #2F55D4; display: inline-flex; align-items: center; justify-content: center">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="5" width="14" height="14" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"></path></svg>
+        </span>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+          <div style="display: flex; align-items: baseline; gap: 8px"><span style="font-size: 13px; font-weight: 500; flex: 1">assistant → answer (spoken)</span><span class="mono" style="font-size: 12px; color: #4A5363">412 ms</span></div>
+          <span class="mono" style="font-size: 11px; color: #646B78">2 sentences → /voice/tts · Aura</span>
+        </div>
+      </li>
+      <li style="display: flex; gap: 10px; align-items: flex-start; padding: 6px 0">
+        <span style="flex: none; width: 24px; height: 24px; border-radius: 6px; background: #F1F2F5; color: #4A5363; display: inline-flex; align-items: center; justify-content: center">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M8 12h8"></path></svg>
+        </span>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 13px; font-weight: 500">Citation check skipped</span>
+          <span style="font-size: 12px; color: #4A5363">Voice replies don’t cite passage IDs.</span>
+        </div>
+      </li>
+    </ol>
+  </section>
+</aside>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"agentColor":{"editor":"color","default":"#F28C38","options":["#F28C38","#E7B34A","#5CC8A8"]},"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { vs: 'speaking' };
+  }
+  renderVals() {
+    const vs = this.state.vs;
+    const agentColor = this.props.agentColor ?? '#F28C38';
+    const pill = 'min-height:36px;padding:0 14px;border:0;border-radius:9px;font-size:13px;font-weight:500;cursor:pointer;';
+    const on = pill + 'background:#FFFFFF;color:#121826;';
+    const off = pill + 'background:transparent;color:#B8C0CF;';
+    const shape = [0.22,0.35,0.5,0.42,0.68,0.9,0.74,0.55,0.8,1,0.86,0.6,0.44,0.7,0.95,0.78,0.52,0.38,0.62,0.84,0.7,0.48,0.3,0.46,0.66,0.88,0.72,0.5,0.36,0.58,0.82,0.94,0.76,0.54,0.4,0.6,0.78,0.64,0.46,0.32,0.5,0.7,0.56,0.4,0.3,0.24,0.18,0.14];
+    const color = vs === 'listening' ? '#7C9BFF' : vs === 'speaking' ? agentColor : '#3A4560';
+    const bars = shape.map((h, i) => {
+      const height = vs === 'thinking' ? 6 : Math.round(8 + h * 64);
+      return { style: 'display:block;flex:none;width:6px;border-radius:3px;height:' + height + 'px;background:' + color + ';' };
+    });
+    return {
+      agentColor,
+      bars,
+      isListen: vs === 'listening',
+      isThink: vs === 'thinking',
+      isSpeak: vs === 'speaking',
+      sListen: vs === 'listening' ? on : off,
+      sThink: vs === 'thinking' ? on : off,
+      sSpeak: vs === 'speaking' ? on : off,
+      pListen: vs === 'listening' ? 'true' : 'false',
+      pThink: vs === 'thinking' ? 'true' : 'false',
+      pSpeak: vs === 'speaking' ? 'true' : 'false',
+      goListen: () => this.setState({ vs: 'listening' }),
+      goThink: () => this.setState({ vs: 'thinking' }),
+      goSpeak: () => this.setState({ vs: 'speaking' }),
+      stopLabel: vs === 'listening' ? 'End voice' : 'Stop',
+      stop: () => this.setState({ vs: 'listening' })
+    };
+  }
+}
+</script>
+</body>
+</html>
