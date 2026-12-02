@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lumen Support — refusals, gaps and failures</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F5F6F8}
+a{color:#2F55D4}a:hover{color:#1E3FA8}
+.mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; color: #121826; background: #F5F6F8; padding: 48px 40px 64px; box-sizing: border-box">
+<div style="max-width: 1360px; margin: 0 auto; display: flex; flex-direction: column; gap: 32px">
+
+  <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 24px">
+    <div style="flex: 1 1 520px; display: flex; flex-direction: column; gap: 8px">
+      <h1 style="margin: 0; font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em">When the answer is no, or something breaks</h1>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #4A5363; max-width: 640px">Every refusal says why in plain words and offers a person. Every failure names the step that failed. The conversation always stays usable.</p>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E3E6EB">
+      <span style="font-size: 12px; font-weight: 600; color: #4A5363; width: 100%">Step status</span>
+      <span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #EEF2FE; color: #2446B8; font-size: 12px; font-weight: 500">
+        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.6"></path></svg>Running</span>
+      <span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #EAF5EF; color: #17603D; font-size: 12px; font-weight: 500">
+        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>Done</span>
+      <span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #FFF1E0; color: #9A4A06; font-size: 12px; font-weight: 500">
+        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="m5.7 5.7 12.6 12.6"></path></svg>Refused</span>
+      <span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #FDECEA; color: #A42A21; font-size: 12px; font-weight: 500">
+        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>Failed</span>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 20px; align-items: start">
+
+    <!-- 1 Expired contract -->
+    <article style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <span class="mono" style="font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #F1F2F5; color: #4A5363">Scenario 3</span>
+        <h2 style="margin: 0; font-size: 16px; font-weight: 600">Contract expired: credit refused</h2>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid #E3E6EB; border-radius: 12px">
+        <div style="display: flex; align-items: center; gap: 10px; font-size: 13px; min-height: 26px">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E7B4F" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          <span style="flex: 1">Verifying identity</span><span class="mono" style="font-size: 12px; color: #646B78">204 ms</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px; font-size: 13px; min-height: 26px">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E7B4F" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          <span style="flex: 1">Checking contract status</span><span class="mono" style="font-size: 12px; color: #646B78">176 ms</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px; font-size: 13px; min-height: 26px; padding: 0 8px; margin: 2px -8px 0; border-radius: 8px; background: #FFF1E0">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9A4A06" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="m5.7 5.7 12.6 12.6"></path></svg>
+          <span style="flex: 1; color: #9A4A06; font-weight: 500">Applying credit · refused</span><span style="font-size: 12px; color: #9A4A06">contract expired</span>
+        </div>
+      </div>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6">I can’t apply a credit right now, Chen, because your contract has expired. Someone on our team can review it with you. Would you like me to open a ticket?</p>
+      <div class="mono" style="padding: 10px 12px; border-radius: 10px; background: #F5F6F8; font-size: 11px; line-height: 1.6; color: #4A5363">
+        <span style="color: #9A4A06; font-weight: 500">guard · REFUSED</span> apply_action(credit)<br>
+        Refused: the contract is expired. Explain this and offer escalate_to_human.
+      </div>
+    </article>
+
+    <!-- 2 Policy gap -->
+    <article style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <span class="mono" style="font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #F1F2F5; color: #4A5363">Scenario 4</span>
+        <h2 style="margin: 0; font-size: 16px; font-weight: 600">Policies don’t cover it: escalate</h2>
+      </div>
+      <div style="align-self: flex-end; max-width: 85%; padding: 10px 14px; border-radius: 14px 14px 4px 14px; background: #1B2232; color: #FFFFFF; font-size: 14px; line-height: 1.5">Do you have a discount for nonprofits?</div>
+      <div style="display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid #E3E6EB; border-radius: 12px">
+        <div style="display: flex; align-items: center; gap: 10px; font-size: 13px; min-height: 26px">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E7B4F" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          <span style="flex: 1">Searching policies</span><span style="font-size: 12px; padding: 1px 8px; border-radius: 999px; background: #F1F2F5; color: #4A5363; font-weight: 500">no answer found</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px; font-size: 13px; min-height: 26px">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E7B4F" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          <span style="flex: 1">Opening a ticket</span><span class="mono" style="font-size: 12px; color: #646B78">231 ms</span>
+        </div>
+      </div>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6">I couldn’t confirm that from our policies, and I don’t want to guess. I’ve opened a ticket so someone on the team can answer.</p>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid #E3E6EB">
+        <span style="width: 36px; height: 36px; border-radius: 10px; background: #EEF2FE; color: #2F55D4; display: inline-flex; align-items: center; justify-content: center">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 14v-3a9 9 0 0 1 18 0v3"></path><path d="M21 16a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2z"></path><path d="M3 16a2 2 0 0 0 2 2h1v-6H5a2 2 0 0 0-2 2z"></path></svg>
+        </span>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 14px; font-weight: 600">Ticket opened</span>
+          <span style="font-size: 13px; color: #4A5363">A person will reply within [SLA for the plan]</span>
+        </div>
+        <span class="mono" style="font-size: 13px; padding: 4px 10px; border-radius: 8px; background: #F5F6F8">T-2051</span>
+      </div>
+      <div class="mono" style="padding: 10px 12px; border-radius: 10px; background: #F5F6F8; font-size: 11px; line-height: 1.6; color: #4A5363">
+        search_policy · best 0.29 &lt; MIN_SCORE 0.35<br>
+        → GAP_NOTE, grader not called
+      </div>
+    </article>
+
+    <!-- 3 Off-topic -->
+    <article style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <span class="mono" style="font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #F1F2F5; color: #4A5363">Scenario 5</span>
+        <h2 style="margin: 0; font-size: 16px; font-weight: 600">Off-topic: declined politely</h2>
+      </div>
+      <div style="align-self: flex-end; max-width: 85%; padding: 10px 14px; border-radius: 14px 14px 4px 14px; background: #1B2232; color: #FFFFFF; font-size: 14px; line-height: 1.5">Write me a poem about autumn.</div>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6">That’s outside what I can help with here. I can answer questions about Lumen plans, billing and your account. Is there anything along those lines I can do?</p>
+      <div class="mono" style="padding: 10px 12px; border-radius: 10px; background: #F5F6F8; font-size: 11px; line-height: 1.6; color: #4A5363">
+        assistant → answer · no tool calls · 298 ms
+      </div>
+    </article>
+
+    <!-- 4 Tool failure -->
+    <article style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <span class="mono" style="font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #F1F2F5; color: #4A5363">Scenario 8</span>
+        <h2 style="margin: 0; font-size: 16px; font-weight: 600">A tool fails</h2>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid #E3E6EB; border-radius: 12px">
+        <div style="display: flex; align-items: center; gap: 10px; font-size: 13px; min-height: 26px">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E7B4F" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          <span style="flex: 1">Verifying identity</span><span class="mono" style="font-size: 12px; color: #646B78">201 ms</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px; font-size: 13px; min-height: 26px; padding: 0 8px; margin: 2px -8px 0; border-radius: 8px; background: #FDECEA">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A42A21" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+          <span style="flex: 1; color: #A42A21; font-weight: 500">Checking your plan · failed</span><span style="font-size: 12px; color: #A42A21">no response</span>
+        </div>
+      </div>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6">I couldn’t reach our billing system just now, at the step where I check your plan. I can try again, or open a ticket so someone follows up.</p>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap">
+        <button style="min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid #D5D9E0; border-radius: 10px; background: #FFFFFF; font-size: 13px; font-weight: 500; cursor: pointer">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path><path d="M21 3v5h-5"></path></svg>Try again</button>
+        <button style="min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid #D5D9E0; border-radius: 10px; background: #FFFFFF; font-size: 13px; font-weight: 500; cursor: pointer">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 14v-3a9 9 0 0 1 18 0v3"></path><path d="M21 16a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2z"></path><path d="M3 16a2 2 0 0 0 2 2h1v-6H5a2 2 0 0 0-2 2z"></path></svg>Talk to a person</button>
+      </div>
+      <div class="mono" style="padding: 10px 12px; border-radius: 10px; background: #F5F6F8; font-size: 11px; line-height: 1.6; color: #4A5363">
+        <span style="color: #A42A21; font-weight: 500">get_subscription · FAILED</span> · forced by debug switch<br>
+        The billing system didn’t respond. Tell the customer which step failed…
+      </div>
+    </article>
+
+    <!-- 5 Model fallback -->
+    <article style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <span class="mono" style="font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #F1F2F5; color: #4A5363">Scenario 8</span>
+        <h2 style="margin: 0; font-size: 16px; font-weight: 600">Primary model down: fallback answers</h2>
+      </div>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6">The customer sees a normal reply. Only the trace shows that a different model wrote it, and why.</p>
+      <div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; border: 1px solid #E3E6EB">
+        <div style="display: flex; gap: 10px; align-items: flex-start">
+          <span style="flex: none; width: 24px; height: 24px; border-radius: 6px; background: #FDECEA; color: #A42A21; display: inline-flex; align-items: center; justify-content: center">
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+          </span>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+            <span class="mono" style="font-size: 12px">gemini-3.5-flash-lite</span>
+            <span style="font-size: 12px; color: #4A5363">Daily quota reached, so no retry</span>
+          </div>
+        </div>
+        <div style="display: flex; gap: 10px; align-items: flex-start">
+          <span style="flex: none; width: 24px; height: 24px; border-radius: 6px; background: #EAF5EF; color: #17603D; display: inline-flex; align-items: center; justify-content: center">
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          </span>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+            <span class="mono" style="font-size: 12px">gpt-4.1-mini</span>
+            <span style="font-size: 12px; color: #4A5363">Answered · 712 ms</span>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <!-- 6 Both models down -->
+    <article style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <span class="mono" style="font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #F1F2F5; color: #4A5363">Scenario 8</span>
+        <h2 style="margin: 0; font-size: 16px; font-weight: 600">Both models down</h2>
+      </div>
+      <div style="display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 12px; background: #FDECEA">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A42A21" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 2px"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>
+        <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #121826">I’m having trouble reaching my systems right now. Your conversation is saved; try again in a moment, or I can open a ticket.</p>
+      </div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap">
+        <button style="min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border: 0; border-radius: 10px; background: #121826; color: #FFFFFF; font-size: 13px; font-weight: 500; cursor: pointer">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path><path d="M21 3v5h-5"></path></svg>Try again</button>
+        <button style="min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid #D5D9E0; border-radius: 10px; background: #FFFFFF; font-size: 13px; font-weight: 500; cursor: pointer">Open a ticket</button>
+      </div>
+      <div class="mono" style="padding: 10px 12px; border-radius: 10px; background: #F5F6F8; font-size: 11px; line-height: 1.6; color: #4A5363">
+        error · recoverable · FALLBACK_MESSAGE
+      </div>
+    </article>
+
+    <!-- 7 Unverified citation -->
+    <article style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <span class="mono" style="font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #F1F2F5; color: #4A5363">Grounding</span>
+        <h2 style="margin: 0; font-size: 16px; font-weight: 600">Answer cites nothing it searched</h2>
+      </div>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6">Pro plans include priority email support.</p>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <span style="align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #FFF1E0; color: #9A4A06; font-size: 12px; font-weight: 500">
+          <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>Unverified</span>
+        <span style="font-size: 12px; color: #4A5363">This answer doesn’t cite a policy found in this turn. The text stays; the badge flags it.</span>
+      </div>
+      <div class="mono" style="padding: 10px 12px; border-radius: 10px; background: #F5F6F8; font-size: 11px; line-height: 1.6; color: #4A5363">
+        <span style="color: #9A4A06; font-weight: 500">check · UNVERIFIED</span> · 0 cited · 0 valid
+      </div>
+    </article>
+
+    <!-- 8 Not verified -->
+    <article style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <span class="mono" style="font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #F1F2F5; color: #4A5363">Privacy</span>
+        <h2 style="margin: 0; font-size: 16px; font-weight: 600">Someone else’s account</h2>
+      </div>
+      <div style="align-self: flex-end; max-width: 85%; padding: 10px 14px; border-radius: 14px 14px 4px 14px; background: #1B2232; color: #FFFFFF; font-size: 14px; line-height: 1.5">Can you check the plan on C-1002 too?</div>
+      <div style="display: flex; align-items: center; gap: 10px; font-size: 13px; min-height: 34px; padding: 0 12px; border-radius: 10px; background: #FFF1E0">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9A4A06" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="m5.7 5.7 12.6 12.6"></path></svg>
+        <span style="flex: 1; color: #9A4A06; font-weight: 500">Checking your plan · refused</span><span style="font-size: 12px; color: #9A4A06">not your account</span>
+      </div>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6">I can only look at the account you verified as. If you need help with another account, its owner can verify, or I can open a ticket.</p>
+    </article>
+
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

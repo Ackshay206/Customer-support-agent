@@ -144,7 +144,8 @@ def create_app(
                 if event["type"] in TRACE_TYPES:
                     saved.append(event)
                 if event["type"] == "done":
-                    record = {"mode": request.mode, "events": saved, "totals": event["turn"]}
+                    # The turn number lets the UI pair a trace with its turn even if a cancelled turn saved none.
+                    record = {"turn": turn, "mode": request.mode, "events": saved, "totals": event["turn"]}
                     event = event | {"session": session_totals(request.session_id, turn, record)}
                 yield sse(event)
         finally:
