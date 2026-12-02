@@ -16,3 +16,20 @@ export const TOOL_NAMES = [
 // What the quick replies under a failed turn send (SPEC §10).
 export const TRY_AGAIN = "Please try that again.";
 export const TALK_TO_PERSON = "I'd like to talk to a person.";
+
+// Deepgram's streaming speech-to-text, opened straight from the browser with a 60-second key.
+export const DEEPGRAM_LISTEN = "wss://api.deepgram.com/v1/listen";
+export const STT_OPTIONS = {
+  model: "nova-3",
+  interim_results: "true", // grey words while the customer is still talking
+  smart_format: "true",
+  endpointing: "300", // 300 ms of silence ends a phrase
+  utterance_end_ms: "1000", // backup end-of-turn signal when endpointing misses
+  vad_events: "true",
+};
+// How often the mic hands Deepgram a chunk of audio.
+export const MIC_CHUNK_MS = 250;
+// The target the drawer compares each voice turn against (SPEC §8.6).
+export const FIRST_AUDIO_TARGET_MS = 2000;
+// Approximate Deepgram list prices for the drawer's voice estimate; check deepgram.com/pricing.
+export const VOICE_PRICES = { sttPerMinute: 0.0077, ttsPer1kChars: 0.03 };

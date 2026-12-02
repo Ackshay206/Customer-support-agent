@@ -4,7 +4,8 @@ import type { ChatState, Debug, Facts, HistoryMessage, Mode, SessionData, Totals
 
 export type Action =
   | { type: "send"; text: string; mode: Mode }
-  | { type: "end" }
+  | { type: "end"; turn: number }
+  | { type: "voiceTiming"; timing: { toFirstToken?: number; toFirstAudio?: number } }
   | { type: "reset"; sessionId: string }
   | { type: "restore"; data: SessionData }
   | { type: "debug"; debug: Debug }
@@ -87,7 +88,10 @@ export function reduceEvent(state: ChatState, action: Action): ChatState {
     case "send":
       return { ...state, busy: true, turns: [...state.turns, newTurn(state.turns.length + 1, action.text, action.mode)] };
     case "end":
-      return { ...state, busy: false };
+      // After a barge-in the interrupted turn ends after its replacement started; only the newest clears busy.
+      return action.turn === state.turns.length ? { ...state, busy: false } : state;
+    case "voiceTiming":
+      return updateLast(state, (turn) => ({ ...turn, voice: { ...turn.voice, ...action.timing } }));
     case "reset":
       return { ...initialState(action.sessionId), debug: state.debug };
     case "restore":

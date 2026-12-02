@@ -92,3 +92,15 @@ TURN_WAIT_SECONDS = 10
 SESSION_PATTERN = r"^[A-Za-z0-9-]{8,64}$"
 # The only site allowed to call the API from a browser. Blank in .env means the local dev server.
 FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN") or "http://localhost:3000"
+
+# Deepgram, for voice. The browser streams the mic straight to Deepgram's speech-to-text with a key
+# that lasts TOKEN_TTL_SECONDS; the real key never leaves the server.
+DEEPGRAM_URL = "https://api.deepgram.com"
+# Deepgram's current general-purpose streaming model.
+STT_MODEL = "nova-3"
+# A clear, neutral English voice from the Aura 2 family.
+TTS_MODEL = "aura-2-thalia-en"
+# Long enough to open the socket; a leaked token is useless a minute later.
+TOKEN_TTL_SECONDS = 60
+# Replies are spoken a sentence at a time, so one request never needs more; it also caps abuse.
+TTS_MAX_CHARS = 500

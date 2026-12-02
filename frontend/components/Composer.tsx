@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 
-type Props = { busy: boolean; onSend: (text: string) => void };
+import { MicIcon } from "./Icons";
 
-// The message box: Enter sends, Shift+Enter starts a new line.
-export function Composer({ busy, onSend }: Props) {
+type Props = { busy: boolean; onSend: (text: string) => void; onVoice: () => void; voiceError: string | null };
+
+// The message box: Enter sends, Shift+Enter starts a new line. Voice switches to the voice panel.
+export function Composer({ busy, onSend, onVoice, voiceError }: Props) {
   const [text, setText] = useState("");
 
   function send() {
@@ -33,12 +35,19 @@ export function Composer({ busy, onSend }: Props) {
             }}
             className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-[15px] outline-none"
           />
+          <button type="button" onClick={onVoice} aria-label="Switch to voice"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-line-strong px-3 text-sm">
+            <MicIcon /> Voice
+          </button>
           <button type="button" onClick={send} disabled={busy || !text.trim()}
             className="min-h-10 rounded-lg bg-accent px-4 text-sm font-medium text-white disabled:opacity-40">
             Send
           </button>
         </div>
-        <p className="m-0 text-xs text-muted">Enter to send · Shift + Enter for a new line</p>
+        {voiceError && <p className="m-0 text-xs text-bad">{voiceError}</p>}
+        <p className="m-0 text-xs text-muted">
+          Enter to send · Shift + Enter for a new line · Switch to voice any time; it’s the same conversation.
+        </p>
       </div>
     </div>
   );
