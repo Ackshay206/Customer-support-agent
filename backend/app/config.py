@@ -5,6 +5,7 @@ model names, retry limits, prices and the wording of the step labels.
 """
 import os
 from datetime import date
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -58,5 +59,25 @@ SYSTEM_NAMES: dict[str, str] = {
     "escalate_to_human": "ticketing system",
 }
 
+# The step shown inside search_policy while the grader reads the passages.
+GRADE_LABEL = "Checking the passages answer the question"
+
+# The course's embedding model, paid from the same Gemini credits as the agent.
+EMBED_MODEL = "gemini-embedding-001"
+# Its full size, and the size of policy_chunks.embedding: change both together, then re-run the
+# ingest. There is no vector index (an exact scan of ~60 rows is fast), so pgvector's 2000-dim
+# index limit doesn't apply.
+EMBED_DIMS = 3072
+# Four passages are enough to answer one question and keep the grader's prompt short.
+TOP_K = 4
+# Chosen by the retrieval eval (evals/results/retrieval.md), because each embedding model has its own
+# score range. At 0.65: recall@4 1.00, 0 of 25 answerable questions blocked, 2 of 8 unanswerable
+# ones let through (the grader catches both). 0.70 would block 2 answerable questions for 1 fewer.
+MIN_SCORE = 0.65
+
 # Tools that touch a customer's account, so they need a verified identity first.
 ACCOUNT_TOOLS = {"get_subscription", "get_contract_status", "apply_action"}
+
+# Resolved from this file, not the working directory, so ingest and tests find the policies
+# wherever they are run from.
+POLICY_DIR = Path(__file__).resolve().parent.parent / "policies"

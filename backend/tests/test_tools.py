@@ -170,6 +170,7 @@ ARGS = {
     "verify_identity": {"email": "ava@acme.test", "pin": "1111"},
     "get_subscription": {"customer_id": "C-1001"},
     "get_contract_status": {"customer_id": "C-1001"},
+    "search_policy": {"query": "refunds"},
     "apply_action": {"customer_id": "C-1001", "action": "credit", "amount": 49.0, "reason": "x"},
     "escalate_to_human": {"reason": "x"},
 }
@@ -187,3 +188,15 @@ def test_forced_failure_returns_guidance_and_failed(name, fail_tool):
 @pytest.mark.parametrize("tool", tools.TOOLS, ids=lambda t: t.name)
 def test_the_model_never_sees_the_injected_config(tool):
     assert "config" not in tool.tool_call_schema.model_json_schema()["properties"]
+
+
+@pytest.mark.parametrize("customer_id, status", [("C-1003", "expired"), ("C-1004", "disputed")])
+def test_get_contract_status_tells_the_model_what_a_non_active_contract_means(customer_id, status):
+    message = run(tools.get_contract_status, {"customer_id": customer_id})
+    assert f"while the contract is {status}" in message.content
+    assert "escalate_to_human" in message.content
+
+
+def test_get_contract_status_adds_no_hold_note_for_an_active_contract():
+    message = run(tools.get_contract_status, {"customer_id": "C-1001"})
+    assert "needs a person" not in message.content and "need a person" not in message.content

@@ -1,6 +1,7 @@
-"""The agent's account tools over the mock CRM.
+"""The agent's tools: account tools over the mock CRM, and the policy search.
 
     model --tool call--> tools.py --reads/writes--> data.py
+                           |      --search_policy--> rag.py (embed, pgvector, grade)
                            |
                            +-- (content for the model, artifact for the UI and the guard)
 
@@ -13,9 +14,9 @@ from typing import Literal
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
-from app import data
+from app import data, rag
 from app.config import SYSTEM_NAMES
-from app.prompts import PLAN_SCHEDULED_NOTE, SERVICE_DOWN_NOTE
+from app.prompts import CONTRACT_HOLD_NOTE, GAP_NOTE, PARTIAL_NOTE, PLAN_SCHEDULED_NOTE, SEARCH_DOWN_NOTE, SERVICE_DOWN_NOTE
 
 
 def session_of(config: RunnableConfig) -> str:
@@ -87,7 +88,36 @@ def get_contract_status(customer_id: str, config: RunnableConfig) -> tuple[str, 
         return no_customer(customer_id)
     content = (f"Contract status: {contract['status']}. "
                f"Started {contract['start']}, ends {contract['end']}. Terms: {contract['terms']}")
+    if contract["status"] != "active":
+        content += " " + CONTRACT_HOLD_NOTE.format(status=contract["status"])
     return content, {"contract_status": contract["status"]}
+
+
+def policy_reply(found: dict) -> tuple[str, dict]:
+    """The content and artifact for a search: the passages, the passages with a caveat, or a note."""
+    # sources lists only passages the model is shown, so the UI never puts chips on a gap reply.
+    artifact = {"sources": [], "verdict": found["verdict"], "best": found["best"], "reason": found["reason"]}
+    if found["verdict"] == "unavailable":
+        return SEARCH_DOWN_NOTE, artifact | {"failed": True}
+    if found["verdict"] not in ("answers", "partial"):
+        return GAP_NOTE, artifact
+    artifact["sources"] = [{key: hit[key] for key in ("id", "doc", "section", "score")} for hit in found["hits"]]
+    content = rag.format_passages(found["hits"])
+    if found["verdict"] == "partial":
+        content += "\n\n" + PARTIAL_NOTE.format(reason=found["reason"])
+    return content, artifact
+
+
+@tool(response_format="content_and_artifact")
+def search_policy(query: str, config: RunnableConfig, tier: str = "all") -> tuple[str, dict]:
+    """Search Lumen's policies to answer a question; pass the customer's plan as tier once you know it."""
+    if failing(config, "search_policy"):
+        return service_down("search_policy")
+    tier = tier.strip().lower()
+    # Anything that isn't a plan name (e.g. "gold") searches only the policies for every plan.
+    if tier not in data.PLANS:
+        tier = "all"
+    return policy_reply(rag.search(query, tier, config))
 
 
 def scheduled_change(session_id: str, customer_id: str) -> dict | None:
@@ -160,4 +190,4 @@ def escalate_to_human(
     return content, {"ticket": {"reference": reference, "sla_hours": hours, **details}}
 
 
-TOOLS = [verify_identity, get_subscription, get_contract_status, apply_action, escalate_to_human]
+TOOLS = [verify_identity, get_subscription, get_contract_status, search_policy, apply_action, escalate_to_human]

@@ -5,3 +5,4 @@ langchain-google-genai>=4.3
 langchain-openai
 pydantic>=2.12
 python-dotenv>=1.2
+psycopg[binary,pool]
