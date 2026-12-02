@@ -699,7 +699,7 @@ behind it. The README shows the table.
 | Variable | Where | Notes |
 |---|---|---|
 | `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `DEEPGRAM_API_KEY` | Render | Never sent to the browser; Deepgram gets a temporary key instead. `GOOGLE_API_KEY` is the key with credits (agent and embeddings); the OpenAI key is only for the fallback. |
-| `DATABASE_URL` | Render | Supabase pooled connection. Enable the `vector` extension and row-level security on our tables (W11a.2's "one security step"). |
+| `DATABASE_URL` | Render | Supabase **Session pooler** connection string. Enable the `vector` extension in the dashboard. The code turns on row-level security for every table it creates, including LangGraph's four checkpoint tables (W11a.2's "one security step"), so Supabase's public web API can't read them. |
 | `MODEL`, `FALLBACK_MODEL`, `EMBED_MODEL` | Render | Defaults in `config.py` |
 | `FRONTEND_ORIGIN` | Render | CORS |
 | `NEXT_PUBLIC_API_URL` | Vercel | The backend URL |

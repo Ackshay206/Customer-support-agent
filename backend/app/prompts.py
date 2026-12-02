@@ -1,6 +1,7 @@
 """Prompts and notes the model reads, kept apart from the code that fills them in.
 
     SUPPORT_PROMPT <-- today, MODE_RULES[mode], facts   (agent.system_prompt, every model call)
+    GRADE_PROMPT   <-- query, passages                   (rag.grade, once per policy search)
     *_NOTE         --> ToolMessages the model reads     (tools, the guard, the repair step)
     *_MESSAGE      --> replies the customer sees when the agent can't answer itself
 
@@ -43,6 +44,39 @@ SERVICE_DOWN_NOTE = (
     "and offer to try again or escalate."
 )
 
+# search_policy, when the passages scored too low or the grader found they don't answer. It reports
+# what the search can know: an empty search is not proof that the policy is silent.
+GAP_NOTE = (
+    "The policy search found nothing that answers this. That means the search came up empty, not "
+    "that the policy is silent. Tell the customer you couldn't confirm it and offer escalate_to_human. "
+    "Don't answer from general knowledge."
+)
+
+# search_policy, after the passages, when the grader says they answer only part of the question.
+# {reason} is the grader's one line, so the model knows which part is missing.
+PARTIAL_NOTE = (
+    "These passages only partly answer the question ({reason}). Answer only what they cover, cite "
+    "them, and say what you couldn't confirm. Offer escalate_to_human for the rest."
+)
+
+# search_policy, when the query can't be embedded or graded (e.g. Gemini is down): it never guesses.
+SEARCH_DOWN_NOTE = "The policy search is unavailable right now; offer to escalate."
+
+# {query} is the customer's question as the agent phrased it; {passages} is rag.format_passages().
+# Run before the agent answers, so weak passages are never treated as support.
+GRADE_PROMPT = """Decide whether these Lumen policy passages answer the customer's question.
+
+- answers: the passages say what is needed to answer it.
+- partial: they answer part of it, or only a closely related point.
+- none: they don't answer it, even if they are on the same topic.
+
+Judge only from the passages, not from what you know. Give a one-line reason.
+
+Question: {query}
+
+Passages:
+{passages}"""
+
 # apply_action, when the customer asks again for a plan change already scheduled this session.
 PLAN_SCHEDULED_NOTE = (
     "A change to the {plan} plan is already scheduled for this customer, reference {reference}. "
@@ -81,4 +115,11 @@ FALLBACK_MESSAGE = (
 STUCK_MESSAGE = (
     "I'm having trouble finishing this, so I've opened a ticket ({ref}). "
     "Someone from the team will follow up."
+)
+
+# Appended to the contract result when the contract isn't active, so the model says so at once
+# instead of searching the policies for a rule it already has the answer to.
+CONTRACT_HOLD_NOTE = (
+    "Credits and plan changes need a person's review while the contract is {status}. "
+    "Tell the customer this and offer escalate_to_human."
 )

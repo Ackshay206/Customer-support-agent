@@ -44,9 +44,11 @@ def cost_of(model_name: str, usage: dict | None) -> float:
 
 def emit(event: dict) -> None:
     """Send an event to the graph's custom stream; does nothing outside a graph."""
+    # RuntimeError outside any runnable; KeyError in a runnable that isn't a graph run, such as a
+    # tool invoked on its own by a test or an eval.
     try:
         writer = get_stream_writer()
-    except RuntimeError:
+    except (RuntimeError, KeyError):
         return
     writer(event)
 

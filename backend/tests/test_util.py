@@ -1,5 +1,6 @@
 """Tests for the shared helpers: reading Gemini content blocks, pricing calls, events and trace rows."""
 from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.runnables import RunnableLambda
 
 from app import config
 from app.util import cost_of, emit, messages_for_trace, text_of
@@ -28,6 +29,11 @@ def test_cost_of_an_unknown_model_or_missing_usage_is_zero():
 
 def test_emit_outside_a_graph_does_nothing():
     emit({"type": "step"})   # must not raise
+
+
+def test_emit_in_a_runnable_outside_a_graph_does_nothing():
+    # A tool invoked on its own (tests, evals) runs with a config but without a graph's stream writer.
+    RunnableLambda(lambda _: emit({"type": "step"})).invoke(None, config={"configurable": {}})
 
 
 def test_messages_for_trace_lists_role_text_and_tool_calls():
