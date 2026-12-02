@@ -227,8 +227,10 @@ facts.
   - When a check or the guard refuses, explain why in plain words and offer escalation.
   - When a service is down, name the step that failed and offer to retry or escalate.
   - Politely decline anything that isn't about Lumen.
-  - Before a slow lookup, say one short sentence ("Let me check your account."). In voice this fills
-    the silence.
+  - Keep going until the request is done, calling the next tool after each result, and never end the
+    turn just to say what comes next. An earlier "say 'Let me check your account.' before a lookup"
+    rule was removed in phase 3: Flash-Lite often sent only that sentence and stopped (2 of 3 replays).
+    The live step list covers the wait instead.
   - `{mode_rules}` and `{facts}` go at the end.
 - **`MODE_RULES["chat"]`**: short paragraphs; lists are fine.
 - **`MODE_RULES["voice"]`**: one to three short sentences, no markdown, no passage IDs. Name the
@@ -322,7 +324,7 @@ heard. Grading the passages before the model writes means it never treats weak p
 and streaming stays intact.
 
 After the answer we run one **free check in code**: in chat mode, every passage ID the reply cites
-must be one that `search_policy` returned this turn. A policy answer that cites nothing, or cites an
+must be one that `search_policy` returned earlier in this conversation (passages from an earlier turn are still in the history, so citing them is fair). A policy answer that cites nothing, or cites an
 unknown ID, gets an "unverified" badge in the chat and in the drawer. The badge flags it honestly
 without taking the text back.
 

@@ -23,8 +23,8 @@ get_contract_status, then search_policy for the rule, then apply_action in a mes
 - When a tool result says "Refused", explain why in plain words and offer escalate_to_human.
 - When a service is down, name the step that failed and offer to retry or escalate.
 - Politely decline anything that isn't about Lumen.
-- Before a slow lookup, say one short sentence such as "Let me check your account." In voice this \
-fills the silence.
+- Keep going until the customer's request is done: after each tool result, call the next tool \
+yourself. Never end your turn just to say what you will do next.
 
 {mode_rules}
 
