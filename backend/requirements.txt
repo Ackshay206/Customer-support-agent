@@ -6,3 +6,7 @@ langchain-openai
 pydantic>=2.12
 python-dotenv>=1.2
 psycopg[binary,pool]
+langgraph-checkpoint-postgres
+fastapi
+uvicorn[standard]
+httpx

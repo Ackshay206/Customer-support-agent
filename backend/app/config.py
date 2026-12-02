@@ -81,3 +81,14 @@ ACCOUNT_TOOLS = {"get_subscription", "get_contract_status", "apply_action"}
 # Resolved from this file, not the working directory, so ingest and tests find the policies
 # wherever they are run from.
 POLICY_DIR = Path(__file__).resolve().parent.parent / "policies"
+
+# A public demo URL spends real API credit, so these keep one visitor from running up the bill.
+MAX_INPUT_CHARS = 2000
+MAX_TURNS_PER_SESSION = 40
+# How long a new turn waits for the one it is cancelling to stop (barge-in), before giving up.
+TURN_WAIT_SECONDS = 10
+# The browser makes session ids with crypto.randomUUID(); anything else is refused before it
+# reaches the database.
+SESSION_PATTERN = r"^[A-Za-z0-9-]{8,64}$"
+# The only site allowed to call the API from a browser. Blank in .env means the local dev server.
+FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN") or "http://localhost:3000"
