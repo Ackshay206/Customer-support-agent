@@ -226,7 +226,7 @@ verified in chat is still verified in voice, after a refresh, and after a server
 | Classifier on every message | Known phrases only | Catches 12 of 12 attacks instead of 5 of 12 | ~0.6 s per message |
 | Two model providers | One | One provider's outage doesn't take the agent down | Two API keys |
 | One Postgres for everything | Separate vector, memory and log stores | One service to run and secure | Tied to one provider |
-| One backend process | Several from day one | The turn lock and rate limits stay simple | Scaling needs Redis first ([Scaling](#scaling)) |
+| One backend process | Several from day one | The turn lock and rate limits stay simple | Scaling out needs Redis for the lock and limits first |
 | A mock CRM per conversation | One shared CRM | Every reviewer can run every scenario | The credit cap counts within one conversation |
 
 ## Evaluations
@@ -336,41 +336,6 @@ cd frontend && npm test && npm run lint && npm run build
 
 `requirements.txt` pins every package; edit `requirements.in` and regenerate it with
 `uv pip compile requirements.in -o requirements.txt --python-version 3.12 --no-annotate`.
-
-## Deploy
-
-1. **Backend on Render.** New → Blueprint → this repo (it reads `render.yaml`, which places the API in the
-   same region as the database). Enter `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `DEEPGRAM_API_KEY` and
-   `DATABASE_URL`; `CLIENT_IP_HEADER` and `DAILY_BUDGET_USD` are preset. The tables are created on start-up;
-   for a new database, run `python -m app.ingest` once with the production `DATABASE_URL`.
-2. **Frontend on Vercel.** Import the repo with root directory `frontend`, and set `NEXT_PUBLIC_API_URL` to
-   the Render URL (it's built into the page, so redeploy after changing it).
-3. Set `FRONTEND_ORIGIN` on Render to the Vercel URL (the API only accepts that origin), then redeploy.
-4. Set spending caps in the Gemini, OpenAI and Deepgram dashboards, as a backstop to the app's own limits.
-
-## Scaling
-
-The backend runs as one process on purpose; FastAPI's thread pool already serves many conversations at once,
-since a turn mostly waits on the model. To run more processes or machines:
-
-1. Move the turn lock and its stop flag to Redis (`SET turn:{session} NX PX`), and the rate limits with them.
-   Memory, traces and the CRM log are already in Postgres, so any process could then serve any turn.
-2. Run several workers behind the load balancer and size each one's database pool against Supabase's
-   connection limit.
-3. Switch the endpoints to async (`agent.astream`, the async checkpointer) once thousands of streams are open
-   at the same time.
-4. At large scale, put turns on a queue run by separate workers, with events flowing back through Redis.
-
-## Known limits
-
-- After an interruption, the saved reply is the full text the model wrote, not only the part that was spoken.
-- The reply review runs once the reply is complete: a withheld reply streams briefly before it's replaced.
-- The screen eval is 24 messages I wrote; a real red team would find attacks the classifier misses. The guard is
-  what keeps those from reaching an account.
-- The credit cap counts credits within one conversation; a new conversation starts a fresh log.
-- Rate limits and the turn lock live in memory (one process), and rate limits reset on restart.
-- Echo cancellation is the browser's; headphones work best for voice.
-- The free hosting tier sleeps when idle.
 
 ## Repo
 
