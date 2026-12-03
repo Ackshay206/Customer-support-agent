@@ -13,7 +13,7 @@ export const TOOL_NAMES = [
   "escalate_to_human",
 ];
 
-// What the quick replies under a failed turn send (SPEC §10).
+// What the quick replies under a failed turn send.
 export const TRY_AGAIN = "Please try that again.";
 export const TALK_TO_PERSON = "I'd like to talk to a person.";
 
@@ -29,7 +29,7 @@ export const STT_OPTIONS = {
 };
 // How often the mic hands Deepgram a chunk of audio.
 export const MIC_CHUNK_MS = 250;
-// The target the drawer compares each voice turn against (SPEC §8.6).
+// The target the drawer compares each voice turn against.
 export const FIRST_AUDIO_TARGET_MS = 2000;
 // Deepgram pay-as-you-go prices, deepgram.com/pricing (2026-12-02).
 export const VOICE_PRICES = { sttPerMinute: 0.0048, ttsPer1kChars: 0.03 };

@@ -290,5 +290,5 @@ backend/   FastAPI + LangGraph agent (app/), policies/policy_document.md, tests,
 frontend/  Next.js app: lib/ (state, SSE, voice), components/
 .github/   CI: lint, unit tests, frontend build
 docs/      design artboards
-PRD.md     what and why        SPEC.md   how        PLAN.md   build phases
+PRD.md     what and why
 ```

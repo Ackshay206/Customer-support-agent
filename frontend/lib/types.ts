@@ -1,4 +1,4 @@
-// The shapes the backend sends (SPEC §6.2) and the state the page keeps.
+// The shapes the backend sends and the state the page keeps.
 
 export type Mode = "chat" | "voice";
 export type StepStatus = "running" | "done" | "failed" | "refused" | "not_run";
