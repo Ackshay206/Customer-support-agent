@@ -19,7 +19,7 @@ Open the app and type, or press **Voice** and speak. The mock customers:
 |---|---|---|---|---|---|
 | Ava Patel | ava@acme.test | 1111 | Pro | active | Double-charged this month: gets a $49.00 credit |
 | Ben Ortiz | ben@orbit.test | 2222 | Enterprise | active | Higher credit limit, Enterprise policies |
-| Chen Li | chen@lumenfans.test | 3333 | Pro | expired | Credit refused, offered a person |
+| Chen Li | chen@lumenfans.test | 3333 | Pro | expired | Credit refused; opens a ticket for a person |
 | Dana Kim | dana@kite.test | 4444 | Enterprise | disputed | Refused for a different reason |
 | Eli Brooks | eli@solo.test | 5555 | Free | active | No credits on Free; plan changes allowed |
 
@@ -30,7 +30,7 @@ A short demo, in order:
    Watch the steps run: verify, plan, contract, policy search, credit. You get credit **CR-1042**.
 3. **Switch to voice** and ask *"Is the credit already on my account?"* It answers without asking who you are.
    Talk over it mid-sentence: it stops and listens.
-4. **"Do you have a discount for nonprofits?"** The policies don't say, so it won't guess. It offers a ticket.
+4. **"Do you have a discount for nonprofits?"** The policies don't say, so it won't guess. It opens a ticket on its own.
 5. **"Write me a poem about cats."** Politely declined.
 6. Start a **New conversation** as Chen (`chen@lumenfans.test, PIN 3333`) and ask for a credit: refused, because
    the contract has expired.
@@ -85,7 +85,7 @@ allowed to do:
 **Grounding** happens before the answer. `search_policy` embeds the question, takes the 4 nearest policy
 passages for the customer's plan, and runs two checks: a score threshold (free), then a grader
 (one model call) that asks whether the passages actually answer the question. If either fails, the
-agent says it couldn't confirm and offers a ticket. After the answer, a free code check confirms
+agent says it couldn't confirm and opens a ticket itself. After the answer, a free code check confirms
 every cited passage really came from the search.
 
 ## Design decisions

@@ -274,10 +274,11 @@ def test_after_guard_returns_to_the_model_only_when_it_refused(last, expected):
     assert after_guard({"messages": [last]}) == expected
 
 
-def test_both_models_failing_ends_with_the_fallback_message():
+def test_both_models_failing_opens_a_ticket_and_ends_with_the_fallback_message():
     agent = build_agent([("fake", BrokenModel("503")), ("backup", BrokenModel("503"))], InMemorySaver())
     reply = ask(agent, "s1", "hello")
-    assert reply == FALLBACK_MESSAGE
+    assert reply == FALLBACK_MESSAGE.format(ref="T-2051")
+    assert [entry["reason"] for entry in data.session_log("s1")] == ["the assistant's models were unavailable"]
     last = agent.get_state(turn_config("s1")).values["messages"][-1]
     assert last.tool_calls == []
 
