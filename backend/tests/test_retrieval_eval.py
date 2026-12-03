@@ -1,32 +1,30 @@
-"""Tests for scoring the retrieval eval: recall, answerable questions blocked, unanswerable ones passed.
-
-The rows are synthetic, so these run without keys or a database.
-"""
-from evals.retrieval_eval import pick_threshold, score_thresholds
+"""Tests for scoring the retrieval eval: recall, answerable questions blocked, unanswerable ones passed."""
+from evals.retrieval_eval import mrr_of, pick_threshold, score_thresholds
 
 
-def row(row_id: str, expected: list[str], scored: list[tuple[str, float]]) -> dict:
-    """A row shaped like the ones run() returns."""
-    return {"id": row_id, "expected": expected, "hits": [{"id": i, "score": s} for i, s in scored]}
+def row(row_id: str, recall: float | None, scores: list[float]) -> dict:
+    """A row shaped like the ones run() returns; recall None marks an unanswerable question."""
+    return {"id": row_id, "expected": [] if recall is None else ["x"], "recall": recall, "rr": recall,
+            "hits": [{"id": f"doc#{n}", "score": s} for n, s in enumerate(scores, start=1)]}
 
 
-def test_recall_counts_expected_ids_in_the_top_k():
-    rows = [
-        row("a", ["x", "y"], [("x", 0.9), ("z", 0.8), ("y", 0.7)]),
-        row("b", ["p"], [("q", 0.9), ("r", 0.8)]),
-        row("u", [], [("x", 0.9)]),  # unanswerable rows don't count towards recall
-    ]
-    assert score_thresholds(rows, [0.5])[0]["recall_at_k"] == 0.5  # (2/2 + 0/1) / 2
+def test_recall_averages_over_answerable_questions_only():
+    rows = [row("a", 1.0, [0.9]), row("b", 0.0, [0.9]), row("u", None, [0.9])]
+    assert score_thresholds(rows, [0.5])[0]["recall_at_k"] == 0.5
+
+
+def test_mrr_averages_over_answerable_questions_only():
+    assert mrr_of([row("a", 1.0, [0.9]), row("b", 0.5, [0.9]), row("u", None, [0.9])]) == 0.75
 
 
 def test_answerable_blocked_counts_top_scores_below_threshold():
-    rows = [row("a", ["x"], [("x", 0.7)]), row("b", ["y"], [("y", 0.5)]), row("c", ["z"], [("z", 0.4)])]
+    rows = [row("a", 1.0, [0.7]), row("b", 1.0, [0.5]), row("c", 1.0, [0.4])]
     blocked = [r["answerable_blocked"] for r in score_thresholds(rows, [0.4, 0.6, 0.8])]
     assert blocked == [0, 2, 3]
 
 
 def test_unanswerable_passed_counts_top_scores_at_or_above_threshold():
-    rows = [row("u1", [], [("x", 0.6)]), row("u2", [], [("x", 0.5)]), row("u3", [], [])]
+    rows = [row("u1", None, [0.6]), row("u2", None, [0.5]), row("u3", None, [])]
     passed = [r["unanswerable_passed"] for r in score_thresholds(rows, [0.5, 0.55, 0.7])]
     assert passed == [2, 1, 0]
 

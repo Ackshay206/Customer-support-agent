@@ -1,17 +1,10 @@
-"""The Postgres connection pool and the three things it stores: policies, conversations and traces.
+"""Postgres (Supabase): policy chunks, conversation memory, traces and the CRM action log.
 
-    ingest --setup_chunks, replace_chunks--> policy_chunks (Supabase Postgres + pgvector)
-    rag    --search_chunks-----------------> the k nearest chunks the plan can see, with scores
-    agent  --checkpointer()----------------> LangGraph's checkpoint tables (the conversation memory)
-    server --save_trace, load_traces-------> traces (one row per turn, for the observability drawer)
-
-One pool serves the whole app. It opens on first use, not at import, so tests and the server can
-import this module without a database. Vectors travel as text literals cast with `::vector`, so the
-pgvector Python package isn't needed. Every table we create gets row-level security, so Supabase's
-public web API can't read it (W11a.2's "one security step"); our connection string logs in as the
-owner, which can still read and write.
+One pool serves the whole app and opens on first use, so modules import without a database. Every
+table gets row-level security, so Supabase's public API can't read it; our owner login still can.
 """
 import os
+import time
 from functools import cache
 
 from langgraph.checkpoint.postgres import PostgresSaver
@@ -21,7 +14,9 @@ from psycopg_pool import ConnectionPool
 
 from app import config
 
-# The tables PostgresSaver.setup() creates. Conversations live here, so they get RLS like ours.
+# When each pooled connection was last handed back, keyed by id().
+RETURNED: dict[int, float] = {}
+
 CHECKPOINT_TABLES = ("checkpoints", "checkpoint_blobs", "checkpoint_writes", "checkpoint_migrations")
 
 CREATE_TRACES = """
@@ -34,13 +29,25 @@ CREATE_TRACES = """
     )
 """
 
-# A retried turn number overwrites its row instead of failing on the primary key.
 SAVE_TRACE = """
     INSERT INTO traces (session_id, turn, data) VALUES (%s, %s, %s)
     ON CONFLICT (session_id, turn) DO UPDATE SET data = EXCLUDED.data
 """
 
-# No vector index: at ~60 rows an exact scan is faster than any index and always correct.
+SPEND_TODAY = """
+    SELECT coalesce(sum((data->'totals'->>'cost')::float), 0) FROM traces
+    WHERE created_at >= date_trunc('day', now())
+"""
+
+CREATE_ACTIONS = """
+    CREATE TABLE IF NOT EXISTS crm_actions (
+        id         BIGSERIAL PRIMARY KEY,
+        session_id TEXT,
+        data       JSONB,
+        created_at TIMESTAMPTZ DEFAULT now()
+    )
+"""
+
 CREATE_CHUNKS = f"""
     CREATE TABLE IF NOT EXISTS policy_chunks (
         id        TEXT PRIMARY KEY,
@@ -57,7 +64,7 @@ INSERT_CHUNK = """
     VALUES (%(id)s, %(doc)s, %(section)s, %(tier)s, %(text)s, %(embedding)s::vector)
 """
 
-# <=> is pgvector's cosine distance, so 1 - distance is the cosine similarity (1 = same direction).
+# <=> is cosine distance, so 1 - distance is cosine similarity.
 SEARCH_CHUNKS = """
     SELECT id, doc, section, tier, text, 1 - (embedding <=> %(embedding)s::vector) AS score
     FROM policy_chunks
@@ -67,19 +74,28 @@ SEARCH_CHUNKS = """
 """
 
 
+def note_returned(connection) -> None:
+    """Remember when a connection went back to the pool."""
+    RETURNED[id(connection)] = time.monotonic()
+
+
+def check_if_idle(connection) -> None:
+    """Test a connection before use only if it sat idle long enough for Supabase to have closed it."""
+    if time.monotonic() - RETURNED.get(id(connection), 0.0) > config.IDLE_CHECK_SECONDS:
+        ConnectionPool.check_connection(connection)
+
+
 @cache
 def pool() -> ConnectionPool:
     """The app's one connection pool, opened on first use; raises if the database isn't reachable in 10 s."""
-    # The kwargs LangGraph's PostgresSaver connects with (W11a.2), so the checkpointer can share this pool.
     shared = ConnectionPool(
-        os.environ["DATABASE_URL"], kwargs={"autocommit": True, "prepare_threshold": 0}, open=True
+        os.environ["DATABASE_URL"], kwargs={"autocommit": True, "prepare_threshold": 0},
+        check=check_if_idle, reset=note_returned, open=True,
     )
     try:
         shared.wait(timeout=10)
     except Exception:
-        # @cache doesn't keep a failed call, so the next call builds a new pool. Close this one, or
-        # every retry while the database is down would leave its worker threads running.
-        shared.close()
+        shared.close()  # @cache won't keep the failed pool, so close its threads
         raise
     return shared
 
@@ -115,11 +131,12 @@ def search_chunks(embedding: list[float], tier: str, k: int) -> list[dict]:
 
 
 def setup() -> None:
-    """Create every table the app writes to (policies and traces), each with row-level security on."""
+    """Create every table the app writes to, each with row-level security on."""
     setup_chunks()
     with pool().connection() as connection:
-        connection.execute(CREATE_TRACES)
-        connection.execute("ALTER TABLE traces ENABLE ROW LEVEL SECURITY")
+        for create, table in ((CREATE_TRACES, "traces"), (CREATE_ACTIONS, "crm_actions")):
+            connection.execute(create)
+            connection.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
 
 
 def checkpointer() -> PostgresSaver:
@@ -142,6 +159,25 @@ def load_traces(session_id: str) -> list[dict]:
     """Every saved turn trace for the session, oldest first."""
     with pool().connection() as connection:
         rows = connection.execute("SELECT data FROM traces WHERE session_id = %s ORDER BY turn", (session_id,))
+        return [row[0] for row in rows.fetchall()]
+
+
+def spend_today() -> float:
+    """USD spent on model calls today (UTC), summed from the saved turn traces."""
+    with pool().connection() as connection:
+        return connection.execute(SPEND_TODAY).fetchone()[0]
+
+
+def add_action(session_id: str, entry: dict) -> None:
+    """Save one CRM action (credit, plan change or ticket) for the session."""
+    with pool().connection() as connection:
+        connection.execute("INSERT INTO crm_actions (session_id, data) VALUES (%s, %s)", (session_id, Jsonb(entry)))
+
+
+def session_actions(session_id: str) -> list[dict]:
+    """The session's CRM actions, oldest first."""
+    with pool().connection() as connection:
+        rows = connection.execute("SELECT data FROM crm_actions WHERE session_id = %s ORDER BY id", (session_id,))
         return [row[0] for row in rows.fetchall()]
 
 

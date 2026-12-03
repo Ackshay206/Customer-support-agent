@@ -1,60 +1,54 @@
-"""Turns the policy markdown files into chunks, one per `## ` section.
+"""Splits the policy document into chunks by size and indexes them: python -m app.ingest
 
-    policies/*.md --read_policy--> (front matter, body)
-                  --chunks_of----> one chunk per section, prefixed "Title › Section"
-                  --all_chunks---> every chunk, ready to embed
-                  --main---------> embedded and written to policy_chunks   (python -m app.ingest)
-
-The prefix makes each chunk make sense on its own once it is retrieved without its file.
-`main` rewrites the whole table each run, so it is safe to run again after any policy edit.
+Each `# ` part is one policy with an `id: … | tier: …` line. Inside it, the text is cut into pieces of
+up to CHUNK_CHARS characters, preferring paragraph, then sentence, then line breaks, with overlap.
+Headings are not used to split. A piece never crosses into the next policy, or its tier would leak.
 """
 import re
-from pathlib import Path
+
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from app import config, db, rag
+from app.guardrails import injection_phrase
+
+# Sentences before line breaks, so a heading stays with the text under it (evals/chunking_eval.py).
+SEPARATORS = ["\n\n", ". ", "\n", " "]
 
 
-def slug(text: str) -> str:
-    """The lowercase, hyphenated form of a heading, used in chunk ids."""
-    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+def parts_of(document: str) -> list[dict]:
+    """Each `# ` part of the document: its title, id, tier and body."""
+    parts = []
+    for part in re.split(r"^# ", document, flags=re.MULTILINE)[1:]:
+        title, meta, body = part.split("\n", 2)
+        fields = dict(field.split(": ", 1) for field in meta.split(" | "))
+        parts.append({"title": title.strip(), "id": fields["id"], "tier": fields["tier"], "body": body.strip()})
+    return parts
 
 
-def read_policy(path: Path) -> tuple[dict, str]:
-    """The front matter (title, id, tier) and the body of one policy file."""
-    _, front, body = path.read_text().split("---\n", 2)
-    meta = {}
-    for line in front.strip().splitlines():
-        key, _, value = line.partition(":")
-        meta[key.strip()] = value.strip()
-    return meta, body
-
-
-def chunks_of(path: Path) -> list[dict]:
-    """One chunk per `## ` section of a policy file."""
-    meta, body = read_policy(path)
+def chunks_of(document: str, size: int = config.CHUNK_CHARS, overlap: int = config.CHUNK_OVERLAP) -> list[dict]:
+    """Each policy cut into numbered pieces of up to size characters, each headed by the policy's title."""
+    splitter = RecursiveCharacterTextSplitter(chunk_size=size, chunk_overlap=overlap, separators=SEPARATORS,
+                                              keep_separator="end")
     chunks = []
-    for section in re.split(r"^## ", body, flags=re.MULTILINE)[1:]:
-        heading, _, text = section.partition("\n")
-        heading = heading.strip()
-        chunks.append({
-            "id": f"{meta['id']}#{slug(heading)}",
-            "doc": meta["id"],
-            "section": heading,
-            "tier": meta["tier"],
-            "text": f"{meta['title']} › {heading}\n\n{text.strip()}",
-        })
+    for part in parts_of(document):
+        for number, piece in enumerate(splitter.split_text(part["body"]), start=1):
+            chunks.append({"id": f"{part['id']}#{number}", "doc": part["id"], "section": part["title"],
+                           "tier": part["tier"], "text": f"{part['title']}\n\n{piece}"})
     return chunks
 
 
 def all_chunks() -> list[dict]:
-    """The chunks of every policy file, in file-name order."""
-    return [chunk for path in sorted(config.POLICY_DIR.glob("*.md")) for chunk in chunks_of(path)]
+    """The chunks of the policy document."""
+    return chunks_of(config.POLICY_FILE.read_text())
 
 
 def main() -> None:
-    """Embed every chunk and rewrite the policy_chunks table, then print how many were stored."""
-    db.setup_chunks()
+    """Embed every chunk and rewrite the policy_chunks table; refuses text that reads like instructions."""
     chunks = all_chunks()
+    flagged = [chunk["id"] for chunk in chunks if injection_phrase(chunk["text"])]
+    if flagged:
+        raise SystemExit(f"Not indexed, these chunks read like instructions to the model: {flagged}")
+    db.setup_chunks()
     embeddings = rag.embed_documents([chunk["text"] for chunk in chunks])
     rows = [chunk | {"embedding": embedding} for chunk, embedding in zip(chunks, embeddings, strict=True)]
     db.replace_chunks(rows)

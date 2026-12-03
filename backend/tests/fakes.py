@@ -1,14 +1,10 @@
-"""Fake chat models for tests: scripted replies and a model that always fails.
-
-FakeMessagesListChatModel has no _stream, so inside a graph run it returns whole messages and
-keeps their tool_calls (the generic fake streams, and streaming drops them).
-"""
+"""Fake chat models for tests: scripted replies and a model that always fails."""
 from itertools import count
 
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage
 
-# Shared by every ai() call, so no two scripted tool calls get the same id (steps are keyed by id).
+# Shared, so no two scripted tool calls get the same id.
 CALL_NUMBERS = count(1)
 
 
@@ -20,8 +16,7 @@ class FakeModel(FakeMessagesListChatModel):
 
     def _generate(self, *args, **kwargs):
         result = super()._generate(*args, **kwargs)
-        # langchain stamps a run id on the reply object. Without a copy the scripted message keeps
-        # that id, so replaying it would replace the earlier reply in the graph state, not append.
+        # A copy, or the run id stamped on the reply would make a replay replace the earlier reply.
         result.generations[0].message = result.generations[0].message.model_copy()
         return result
 

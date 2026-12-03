@@ -31,8 +31,7 @@ export function forSpeech(text: string): string {
     .trim();
 }
 
-// Whether the customer has started talking over the agent. A transcribed word, not just a noise,
-// so a cough or the agent's own echo doesn't cut it off.
+// Whether the customer has started talking over the agent: a transcribed word, not a cough or an echo.
 export function shouldBargeIn(state: VoiceState, interim: string): boolean {
   return (state === "thinking" || state === "speaking") && interim.trim().length > 0;
 }

@@ -1,0 +1,5 @@
+line-length = 120
+
+[lint]
+# Errors, pyflakes and bugbear; set explicitly because newer ruff versions widen the defaults.
+select = ["E4", "E7", "E9", "F", "B"]

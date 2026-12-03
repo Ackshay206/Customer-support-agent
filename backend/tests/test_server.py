@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
 
-from app import data, server
+from app import data, limits, server
 from app.agent import build_agent
 from app.server import create_app, end_turn, start_turn
 from tests.fakes import FakeModel, ai
@@ -18,15 +18,17 @@ SESSION = "s-server-0001"
 @pytest.fixture(autouse=True)
 def fresh_log():
     data.reset()
+    limits.HITS.clear()
 
 
-def client_for(*replies):
+def client_for(*replies, spend=0.0):
     traces = {}
     agent = build_agent([("fake", FakeModel(responses=list(replies)))], InMemorySaver())
     app = create_app(
         agent,
         save_trace=lambda session_id, turn, record: traces.setdefault(session_id, {}).__setitem__(turn, record),
         load_traces=lambda session_id: [traces[session_id][turn] for turn in sorted(traces.get(session_id, {}))],
+        spend_today=lambda: spend,
     )
     return TestClient(app), traces
 
@@ -87,3 +89,16 @@ def test_a_new_turn_stops_the_running_one_and_takes_over():
     waiter.join(timeout=5)
     assert second["stop"] is not None and not second["stop"].is_set()
     end_turn("s-cancel-0001", second["stop"])
+
+
+def test_a_visitor_over_the_rate_limit_gets_429(monkeypatch):
+    monkeypatch.setitem(server.RATE_LIMITS, "chat", [(1, 60)])
+    client, _ = client_for(ai("one"), ai("two"))
+    assert client.post("/chat", json={"session_id": SESSION, "text": "first"}).status_code == 200
+    assert client.post("/chat", json={"session_id": "s-other-0001", "text": "second"}).status_code == 429
+
+
+def test_chat_stops_once_the_daily_budget_is_spent():
+    client, traces = client_for(ai("unused"), spend=999.0)
+    response = client.post("/chat", json={"session_id": SESSION, "text": "hi"})
+    assert response.status_code == 503 and traces == {}

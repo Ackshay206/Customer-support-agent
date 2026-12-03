@@ -1,11 +1,6 @@
-"""Run every scenario live and save the raw records; scoring is a separate step (score_eval.py).
+"""Run every scenario live and save the raw records; score_eval.py scores them.
 
-    scenarios.jsonl --each scenario x RUNS--> fresh agent + fresh session --> runs/<timestamp>.jsonl
-
-Each run gets its own in-memory agent and session id, and the mock data is reset first, so one run
-can't leak a credit or a verified customer into the next. A record holds what the checks need:
-the tool calls (tagged with the turn they happened in), the action log, the replies and the chunk
-ids search_policy returned.
+    scenarios.jsonl ─► each scenario x RUNS, fresh agent and session ─► runs/<timestamp>.jsonl
 """
 import json
 import time
@@ -20,7 +15,7 @@ from app.models import load_models
 from app.util import text_of
 
 HERE = Path(__file__).resolve().parent
-RUNS = 3  # enough to see flakiness; the target is 2 of 3 per scenario
+RUNS = 3  # the target is 2 of 3 per scenario
 
 
 def load_scenarios() -> list[dict]:
@@ -44,7 +39,7 @@ def calls_and_sources(messages: list) -> tuple[list[dict], list[str]]:
 def run_scenario(scenario: dict, run: int) -> dict:
     """One record: the scenario played through a fresh agent and session (live model calls)."""
     data.reset()
-    agent = build_agent(load_models(), InMemorySaver())
+    agent = build_agent(load_models(), InMemorySaver(), screen_models=load_models())
     session = f"eval-{scenario['id']}-{run}-{int(time.time())}"
     replies, state = [], {"messages": []}
     for turn in scenario["turns"]:

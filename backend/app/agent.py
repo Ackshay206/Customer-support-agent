@@ -1,23 +1,14 @@
 """The support agent: a LangGraph loop where the model decides and code checks what it may do.
 
- START ─► assistant ──after_assistant──┬─ no tool calls ──────────────────────────► END
-            ▲                          ├─ other tools only ────────► tools ─► remember ─┐
-            │                          └─ identity or account tool ─► guard ─┬─ ok ─► tools │
-            │                                                        └─ refused ──┐      │
-            └─────────────────────────────────────────────────────────────────────┴──────┘
+ START ─► screen ─┬─ injection ─► END (fixed reply)
+                  └─► assistant ─┬─ no tool calls ─► review ─► END
+                        ▲        ├─ other tools ───────────► tools ─► remember ─┐
+                        │        └─ identity or account tool ─► guard ─┬─ ok ─► tools
+                        │                                              └─ refused ─┐
+                        └──────────────────────────────────────────────────────────┘
 
-The model picks the next step from the last result and keeps going until it can answer. Two jobs
-stay in code, because a prompt can be ignored or attacked and code can't:
-
-- `guard` decides whether a call may run before it does: verify_identity only with an email and PIN
-  the customer actually gave (a guessed pair could match a real customer), and account calls only
-  for the verified customer's own account, with plan and contract checked and the plan rules in
-  data.py met.
-- `remember` copies what the tools established (customer, plan, contract) into the state. The model
-  never writes these facts, so the guard can trust them.
-
-`ask` runs one turn. Before it starts it answers any tool calls a cancelled turn left behind, and a
-turn that hits the step cap ends with a ticket instead of an error.
+The model can be ignored or talked round; code can't, so code checks every action (`guard`) and
+writes every verified fact (`remember`).
 """
 import math
 import re
@@ -34,29 +25,25 @@ from langgraph.prebuilt import ToolNode
 
 from app import data
 from app.config import ACCOUNT_TOOLS, DEMO_TODAY, GUARDED_TOOLS, RECURSION_LIMIT
+from app.guardrails import injection_reason, reply_problem
 from app.models import call_model, load_models
 from app.prompts import (
-    BAD_AMOUNT_NOTE, CANCELLED_NOTE, CREDIT_LIMIT_NOTE, FALLBACK_MESSAGE, MADE_UP_IDENTITY_NOTE, MODE_RULES,
-    NOT_RUN_NOTE,
-    ONE_ACTION_NOTE, STUCK_MESSAGE, SUPPORT_PROMPT, SWITCH_NOTE,
+    BAD_AMOUNT_NOTE, BLOCKED_MESSAGE, CANCELLED_NOTE, CREDIT_LIMIT_NOTE, FALLBACK_MESSAGE, MADE_UP_IDENTITY_NOTE,
+    MODE_RULES, NOT_RUN_NOTE, ONE_ACTION_NOTE, STUCK_MESSAGE, SUPPORT_PROMPT, SWITCH_NOTE, WITHHELD_INPUT,
+    WITHHELD_MESSAGE,
 )
 from app.tools import TOOLS, session_of
 from app.util import text_of
 
-# The artifact keys remember copies into the state; anything else in an artifact is for the UI.
 FACT_KEYS = {"customer_id", "tier", "contract_status"}
 
-# Speech-to-text may spell a PIN out ("one one one one"); these turn the words back into digits.
+# Speech-to-text may spell a PIN out ("one one one one").
 NUMBER_WORDS = {"zero": "0", "oh": "0", "one": "1", "two": "2", "three": "3", "four": "4",
                 "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9"}
 
 
 class SupportState(MessagesState):
-    """The conversation plus what the tools have established about the customer.
-
-    Only `remember` writes these facts, and it copies them from tool results. The model never
-    writes them, so the guard can trust them.
-    """
+    """The conversation plus the facts tools established; only `remember` writes the facts."""
     customer_id: str | None
     tier: str | None              # "free" | "pro" | "enterprise"
     contract_status: str | None   # "active" | "expired" | "disputed"
@@ -77,9 +64,12 @@ def facts_note(state: SupportState) -> str:
 def system_prompt(state: SupportState, config: RunnableConfig) -> str:
     """SUPPORT_PROMPT filled with today's date, the rules for this turn's mode and the session facts."""
     mode = config.get("configurable", {}).get("mode", "chat")
-    # ISO format, the same as the contract dates, so the model can compare them.
-    today = DEMO_TODAY.isoformat()
-    return SUPPORT_PROMPT.format(today=today, mode_rules=MODE_RULES[mode], facts=facts_note(state))
+    return SUPPORT_PROMPT.format(today=DEMO_TODAY.isoformat(), mode_rules=MODE_RULES[mode], facts=facts_note(state))
+
+
+def customer_words(state: SupportState) -> str:
+    """Everything the customer has said in the conversation, joined."""
+    return " ".join(text_of(message) for message in state["messages"] if isinstance(message, HumanMessage))
 
 
 def as_amount(value: object) -> float | None:
@@ -93,11 +83,10 @@ def as_amount(value: object) -> float | None:
 
 def credit_problem(state: SupportState, value: object, session_id: str) -> str | None:
     """Why this credit can't be given (not a number, or past the plan's limit), or None when it can."""
-    # A missing amount counts as 0 here: apply_action itself asks for one.
     amount = as_amount(value or 0)
     if amount is None:
         return BAD_AMOUNT_NOTE
-    # The limit caps the session's total, or two $150 credits would get around a $200 limit.
+    # Counts earlier credits, or two $150 credits would get round a $200 limit.
     earlier = sum(entry["amount"] for entry in data.actions_for(session_id, "credit", state["customer_id"]))
     limit = data.CREDIT_LIMITS[state["tier"]]
     if amount + earlier > limit:
@@ -127,10 +116,10 @@ def account_problem(state: SupportState, call: dict, session_id: str) -> str | N
 
 def step_problem(call: dict, calls: list[dict]) -> str | None:
     """Why this account call can't share a step with the other calls in its message, or None when it can."""
-    # Refused even when someone is verified: the new customer's id would sit next to the old one's plan.
+    # A new customer's id would sit next to the old one's plan.
     if any(other["name"] == "verify_identity" for other in calls):
         return SWITCH_NOTE
-    # Each action is checked against the log alone, so two in one step could pass the credit limit together.
+    # Two actions in one step are each checked against the same log, so together they could pass the limit.
     if call["name"] == "apply_action" and sum(other["name"] == "apply_action" for other in calls) > 1:
         return ONE_ACTION_NOTE
     return None
@@ -144,7 +133,7 @@ def spoken_form(text: str) -> str:
 
 def made_up_identity(state: SupportState, call: dict) -> str | None:
     """Why this verify_identity call can't run (the customer never gave that email and PIN), or None."""
-    said = spoken_form(" ".join(text_of(message) for message in state["messages"] if isinstance(message, HumanMessage)))
+    said = spoken_form(customer_words(state))
     email, pin = (spoken_form(str(call["args"].get(key, ""))) for key in ("email", "pin"))
     if email and pin and email in said and pin in said:
         return None
@@ -181,16 +170,30 @@ def remember(state: SupportState) -> dict:
         if not isinstance(message, ToolMessage):
             break
         found = {key: value for key, value in (message.artifact or {}).items() if key in FACT_KEYS}
-        # Walking backwards, so facts already collected are newer and win.
-        facts = found | facts
+        facts = found | facts  # newer results win
     return facts
 
 
+def review(state: SupportState, config: RunnableConfig) -> dict:
+    """An empty update when the final reply passes the checks, otherwise the reply replaced by WITHHELD_MESSAGE."""
+    reply = state["messages"][-1]
+    problem = reply_problem(text_of(reply), state.get("customer_id"), session_of(config), customer_words(state))
+    if problem is None:
+        return {}
+    # The same id replaces the reply in the history, so it is never sent to the model again.
+    return {"messages": [AIMessage(id=reply.id, content=WITHHELD_MESSAGE, response_metadata={"withheld": problem})]}
+
+
+def after_screen(state: SupportState) -> str:
+    """END when the screen answered the message itself, the assistant otherwise."""
+    return END if isinstance(state["messages"][-1], AIMessage) else "assistant"
+
+
 def after_assistant(state: SupportState) -> str:
-    """END when the model answered, the guard when it verifies or touches an account, the tools otherwise."""
+    """review when the model answered, the guard when it verifies or touches an account, the tools otherwise."""
     calls = state["messages"][-1].tool_calls
     if not calls:
-        return END
+        return "review"
     if any(call["name"] in GUARDED_TOOLS for call in calls):
         return "guard"
     return "tools"
@@ -205,15 +208,26 @@ def fallback_reply(state: SupportState, config: RunnableConfig) -> AIMessage:
     """The reply when no model answered, after opening a ticket for it: no model is there to escalate."""
     details = {"customer_id": state.get("customer_id"), "reason": "the assistant's models were unavailable"}
     reference = data.record(session_of(config), "ticket", details)
-    # The marker lets the event stream tell this reply from one a model wrote.
     return AIMessage(content=FALLBACK_MESSAGE.format(ref=reference), response_metadata={"fallback": True})
 
 
 def build_agent(
-    models: list[tuple[str, BaseChatModel]], checkpointer: BaseCheckpointSaver | None = None
+    models: list[tuple[str, BaseChatModel]],
+    checkpointer: BaseCheckpointSaver | None = None,
+    screen_models: list[tuple[str, BaseChatModel]] | None = None,
 ) -> CompiledStateGraph:
-    """The support graph. `models` is [(name, chat model), ...], primary first, fallback after."""
+    """The support graph. `models` is [(name, chat model), ...], primary first; `screen_models` runs the
+    injection classifier (None checks known phrases only)."""
     bound = [(name, model.bind_tools(TOOLS)) for name, model in models]
+
+    def screen(state: SupportState, config: RunnableConfig) -> dict:
+        """An empty update for an ordinary message; for an injection, the message withheld and a fixed reply."""
+        message = state["messages"][-1]
+        reason = injection_reason(text_of(message), screen_models, config)
+        if reason is None:
+            return {}
+        withheld = HumanMessage(id=message.id, content=WITHHELD_INPUT, additional_kwargs=message.additional_kwargs)
+        return {"messages": [withheld, AIMessage(content=BLOCKED_MESSAGE, response_metadata={"blocked": reason})]}
 
     def assistant(state: SupportState, config: RunnableConfig) -> dict:
         """The model's next message: an answer, tool calls, or the fallback reply when no model replied."""
@@ -222,27 +236,30 @@ def build_agent(
         return {"messages": [reply or fallback_reply(state, config)]}
 
     builder = StateGraph(SupportState)
+    builder.add_node("screen", screen)
     builder.add_node("assistant", assistant)
     builder.add_node("guard", guard)
-    # Our tools never raise; if one does anyway, the model gets the error as a result, not a crash.
     builder.add_node("tools", ToolNode(TOOLS, handle_tool_errors=True))
     builder.add_node("remember", remember)
-    builder.add_edge(START, "assistant")
-    builder.add_conditional_edges("assistant", after_assistant, ["guard", "tools", END])
+    builder.add_node("review", review)
+    builder.add_edge(START, "screen")
+    builder.add_conditional_edges("screen", after_screen, ["assistant", END])
+    builder.add_conditional_edges("assistant", after_assistant, ["guard", "tools", "review"])
     builder.add_conditional_edges("guard", after_guard, ["tools", "assistant"])
     builder.add_edge("tools", "remember")
     builder.add_edge("remember", "assistant")
+    builder.add_edge("review", END)
     return builder.compile(checkpointer=checkpointer)
 
 
 def human(text: str, mode: str) -> HumanMessage:
-    """The customer's message, tagged with the mode it arrived in so the history can show voice turns."""
+    """The customer's message, tagged with the mode it arrived in."""
     return HumanMessage(content=text, additional_kwargs={"mode": mode})
 
 
 def turn_config(session_id: str, mode: str = "chat", debug: dict | None = None) -> dict:
     """The run config for one turn: the session's thread, the mode, any debug switches and the step cap."""
-    # Debug switches go first, so a stray "thread_id" or "mode" in them can't replace the real ones.
+    # Debug switches first, so they can't replace thread_id or mode.
     configurable = {**(debug or {}), "thread_id": session_id, "mode": mode}
     return {"configurable": configurable, "recursion_limit": RECURSION_LIMIT}
 
@@ -266,9 +283,6 @@ def repair_dangling_calls(agent: CompiledStateGraph, config: dict) -> None:
     for call in unanswered_calls(agent.get_state(config).values.get("messages", [])):
         note = ToolMessage(content=CANCELLED_NOTE, tool_call_id=call["id"], name=call["name"])
         agent.update_state(config, {"messages": [note]}, as_node="guard")
-    # A turn cut short leaves its next node waiting (and the update above routes to the assistant).
-    # LangGraph would drop it when the next input arrives anyway; clearing it now keeps the thread
-    # honest for anyone who reads its state in between.
     if agent.get_state(config).next:
         agent.update_state(config, None, as_node=END)
 
@@ -280,7 +294,8 @@ def finish_stuck_turn(agent: CompiledStateGraph, config: dict) -> str:
     details = {"customer_id": customer_id, "reason": "agent could not finish"}
     reference = data.record(session_of(config), "ticket", details)
     text = STUCK_MESSAGE.format(ref=reference)
-    agent.update_state(config, {"messages": [AIMessage(content=text)]}, as_node="assistant")
+    # Written as review, the last node, so the thread ends with nothing left to run.
+    agent.update_state(config, {"messages": [AIMessage(content=text)]}, as_node="review")
     return text
 
 
@@ -299,7 +314,7 @@ def ask(
 
 def main() -> None:
     """Run a terminal chat with the real models until quit, exit or the end of the input."""
-    agent = build_agent(load_models(), InMemorySaver())
+    agent = build_agent(load_models(), InMemorySaver(), screen_models=load_models())
     print("Lumen support. Type quit to leave.")
     while True:
         try:

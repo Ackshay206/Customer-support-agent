@@ -1,20 +1,11 @@
 """Calling the language models: retries, the fallback model and the debug switch.
 
-    call_model --> primary --ok--> reply
-                     | fails
-                     +-- per-minute / 5xx: wait 1s, 2s, retry (LLM_TRIES in all)
-                     +-- per-day quota or timeout: no retry, go straight on
-                     v
-                  fallback (another provider) --ok--> reply
-                     | fails
-                     v
-                   None  (the caller answers with FALLBACK_MESSAGE)
+    call_model ─► primary ─┬─ ok ─► reply
+                           ├─ per-minute limit or 5xx: wait 1 s, 2 s, retry
+                           └─ daily quota or timeout: go straight to the fallback
+                fallback ─► reply, or None (the caller answers with FALLBACK_MESSAGE)
 
-A per-minute limit clears by itself, so waiting and retrying works. A per-day limit won't clear
-before tomorrow, so retrying only adds delay and we switch provider at once. A timeout is treated
-the same way: three LLM_TIMEOUT (20 s) attempts would keep a voice user waiting a minute before the
-fallback is even tried. SDK retries are off (max_retries=0), so every retry is ours and each attempt
-shows up in the trace.
+SDK retries are off, so every attempt is ours and shows in the trace.
 """
 import time
 from functools import cache

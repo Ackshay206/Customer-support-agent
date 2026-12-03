@@ -1,10 +1,6 @@
-"""The LLM judge: grades the wording of a reply against one plain-English criterion.
+"""The LLM judge: grades a reply's wording against one plain-English criterion; code checks the facts.
 
-    criterion + reply --call_model(structured output)--> (passed, reason)
-
-Used only where code can't decide: "declined politely", "names the failed step and offers a next
-step". If the judge model is down or returns something unparsable, the verdict is a failure with
-the reason "judge unavailable", so a broken judge never passes a scenario by accident.
+A judge that is down or unparsable fails the run, so it never passes a scenario by accident.
 """
 from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, Field

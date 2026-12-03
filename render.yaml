@@ -5,10 +5,10 @@ services:
     name: lumen-support-api
     runtime: python
     rootDir: backend
-    # Free sleeps after ~15 idle minutes and takes ~50 s to wake; switch to starter while reviewers test.
+    # Free sleeps after ~15 idle minutes; switch to starter while reviewers test.
     plan: free
     buildCommand: pip install -r requirements.txt
-    # One worker: the per-session turn lock (barge-in) lives in the process.
+    # One worker: the turn lock and the rate limits live in the process.
     startCommand: uvicorn app.server:build --factory --host 0.0.0.0 --port $PORT --workers 1
     healthCheckPath: /health
     envVars:
@@ -22,6 +22,11 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
-      # The Vercel URL of the frontend, e.g. https://lumen-support.vercel.app (CORS allows only this).
+      # The Vercel URL of the frontend (CORS allows only this).
       - key: FRONTEND_ORIGIN
         sync: false
+      # Render sits behind Cloudflare, which sets this to the visitor's IP.
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      - key: DAILY_BUDGET_USD
+        value: "5"

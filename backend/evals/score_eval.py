@@ -1,9 +1,6 @@
-"""Score the newest run file: code checks first, then the judge, then a pass-rate table.
+"""Score the newest run file: code checks, then the judge, then a pass-rate table in results/scenarios.md.
 
-    runs/<newest>.jsonl + scenarios.jsonl --check_scenario + judge--> results/scenarios.md
-
-A run passes when it has no code problem and the judge (where the scenario has a criterion) passes
-its final reply. The target is every scenario passing at least 2 of its runs.
+A run passes with no code problem and the judge's approval where the scenario has a criterion.
 """
 import json
 from pathlib import Path
@@ -13,12 +10,12 @@ from evals.judge import judge
 from evals.run_eval import RUNS, load_scenarios
 
 HERE = Path(__file__).resolve().parent
-TARGET = 2  # runs out of RUNS that must pass
+TARGET = 2
 
 
 def newest_run() -> Path:
     """The newest file in runs/."""
-    return sorted((HERE / "runs").glob("*.jsonl"))[-1]
+    return sorted((HERE / "runs").glob("[0-9]*.jsonl"))[-1]
 
 
 def score_record(expect: dict, record: dict) -> list[str]:

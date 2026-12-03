@@ -1,43 +1,36 @@
-"""Retrieval eval: picks MIN_SCORE from data instead of guessing it (SPEC §12.3).
+"""Retrieval eval: picks MIN_SCORE from data, then asks the grader about questions the pick lets through.
 
-    questions.jsonl ──► run()  (live: embed + search each question, no threshold applied)
-                          │
-                          ▼
-                   score_thresholds()  (pure: recall@4, answerable blocked, unanswerable passed)
-                          │
-                          ▼
-                   pick_threshold() ──► results/retrieval.md
-
-Each embedding model has its own score range, so the threshold has to be measured. The pick is the
-threshold that lets the fewest unanswerable questions through while blocking at most one answerable
-question; ties go to the lowest threshold. For the unanswerable questions that still pass the
-pick, main() asks the grader (the second confidence stage) how many it catches.
+    questions.jsonl ─► run (live search) ─► score_thresholds ─► pick_threshold ─► results/retrieval.md
 """
-import json
-from pathlib import Path
-
 from app import db, rag
 from app.config import TOP_K
+from evals.answers import HERE, load_questions, locate, plain_document, recall_of, reciprocal_rank, section_spans
 
-HERE = Path(__file__).resolve().parent
 THRESHOLDS = [round(0.40 + 0.05 * step, 2) for step in range(9)]  # 0.40 ... 0.80
 EXTENDED = [0.85, 0.90]  # added only when the pick lands on the last threshold
 MAX_ANSWERABLE_BLOCKED = 1
 
 
-def load_questions() -> list[dict]:
-    """The rows of questions.jsonl."""
-    return [json.loads(line) for line in (HERE / "questions.jsonl").read_text().splitlines() if line.strip()]
-
-
 def run(questions: list[dict]) -> list[dict]:
-    """One row per question with the top-k hits and their scores (live: embeds and queries the database)."""
+    """One row per question with its recall and the top-k scores (live: embeds and queries the database)."""
+    plain = plain_document()
+    sections = {s["id"]: s for s in section_spans(plain)}
     rows = []
     for question in questions:
         hits = db.search_chunks(rag.embed_query(question["question"]), question["tier"], TOP_K)
-        rows.append({"id": question["id"], "expected": question["expected"],
+        spans = [locate(hit["text"], plain) for hit in hits]
+        answerable = bool(question["expected"])
+        recall = recall_of(question["expected"], spans, sections) if answerable else None
+        rank = reciprocal_rank(question["expected"], spans, sections) if answerable else None
+        rows.append({"id": question["id"], "expected": question["expected"], "recall": recall, "rr": rank,
                      "hits": [{"id": hit["id"], "score": hit["score"]} for hit in hits]})
     return rows
+
+
+def mrr_of(rows: list[dict]) -> float:
+    """Mean reciprocal rank over the answerable rows."""
+    ranks = [row["rr"] for row in rows if row["expected"]]
+    return sum(ranks) / len(ranks)
 
 
 def top_score(row: dict) -> float:
@@ -45,17 +38,11 @@ def top_score(row: dict) -> float:
     return row["hits"][0]["score"] if row["hits"] else 0.0
 
 
-def recall_of(row: dict) -> float:
-    """The share of a row's expected chunk ids found among its hits."""
-    found = {hit["id"] for hit in row["hits"]}
-    return sum(1 for chunk_id in row["expected"] if chunk_id in found) / len(row["expected"])
-
-
 def score_thresholds(rows: list[dict], thresholds: list[float]) -> list[dict]:
     """One dict per threshold: recall@k, answerable questions blocked, unanswerable ones passed."""
     answerable = [row for row in rows if row["expected"]]
     unanswerable = [row for row in rows if not row["expected"]]
-    recall = sum(recall_of(row) for row in answerable) / len(answerable) if answerable else 0.0
+    recall = sum(row["recall"] for row in answerable) / len(answerable) if answerable else 0.0
     return [{
         "threshold": threshold,
         "recall_at_k": recall,
@@ -115,7 +102,8 @@ def main() -> None:
     graded = grade_passed(rows, questions, pick["threshold"])
     tops = "\n".join(f"| {row['id']} | {'answerable' if row['expected'] else 'unanswerable'} | {top_score(row):.3f} |"
                      for row in rows)
-    report = (f"# Retrieval eval\n\n{len(rows)} questions, {sum(1 for r in rows if not r['expected'])} unanswerable.\n\n"
+    report = (f"# Retrieval eval\n\n{len(rows)} questions, {sum(1 for r in rows if not r['expected'])} unanswerable. "
+              f"MRR {mrr_of(rows):.2f} (1 / the rank of the first chunk that is mostly the answer).\n\n"
               f"{table_markdown(table, pick)}\n\n"
               f"Picked MIN_SCORE = {pick['threshold']:.2f}.\n\n"
               f"## Unanswerable questions that passed {pick['threshold']:.2f}\n\n{grader_markdown(graded)}\n\n"

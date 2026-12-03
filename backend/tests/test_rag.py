@@ -1,8 +1,4 @@
-"""Tests for policy search: the score threshold, each grader verdict, the tier filter and failures.
-
-The embedding, the database and the grader are replaced with fakes, so these run without keys.
-The one live test at the end needs backend/.env and a finished `python -m app.ingest`.
-"""
+"""Tests for policy search: the score threshold, each grader verdict, the tier filter and failures."""
 import os
 
 import pytest
@@ -95,7 +91,7 @@ def test_grader_partial_adds_the_partial_note(monkeypatch):
 def test_grader_answers_returns_passages_with_ids(monkeypatch):
     fake_search(monkeypatch, HITS, rag.Grade(verdict="answers", reason="says how double charges are refunded"))
     message = search()
-    assert "[billing#double-charges] billing › Double charges" in message.content
+    assert "[billing#double-charges] " in message.content
     assert "Text of refunds-and-credits#duplicate-charges." in message.content
     assert message.artifact["sources"] == [
         {"id": "billing#double-charges", "doc": "billing", "section": "Double charges", "score": GOOD + 0.1},
@@ -186,6 +182,7 @@ def unreachable_database(monkeypatch):
     class UnreachablePool:
         """A ConnectionPool whose wait() times out, recording whether it was closed."""
 
+
         def __init__(self, conninfo, **kwargs):
             self.closed = False
             pools.append(self)
@@ -227,3 +224,14 @@ def test_live_search_finds_duplicate_charges():
     found = rag.search("charged twice this month", "pro")
     assert found["verdict"] in ("answers", "partial"), found["reason"]
     assert found["hits"][0]["id"] in {"refunds-and-credits#duplicate-charges", "billing#double-charges"}
+
+
+def test_only_connections_idle_past_the_limit_are_tested(monkeypatch):
+    tested = []
+    monkeypatch.setattr(db.ConnectionPool, "check_connection", staticmethod(tested.append))
+    fresh, idle = object(), object()
+    db.note_returned(fresh)
+    db.RETURNED[id(idle)] = db.time.monotonic() - db.config.IDLE_CHECK_SECONDS - 1
+    db.check_if_idle(fresh)
+    db.check_if_idle(idle)
+    assert tested == [idle]

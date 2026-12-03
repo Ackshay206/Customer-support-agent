@@ -1,5 +1,4 @@
-// The browser side of voice: the microphone, Deepgram's speech-to-text socket, and a speaker that
-// plays the reply one sentence at a time. Closures, not classes; each returns what its caller needs.
+// The browser side of voice: the microphone, Deepgram's speech-to-text socket, and the speaker.
 
 import { API_URL, DEEPGRAM_LISTEN, MIC_CHUNK_MS, STT_OPTIONS } from "./config";
 
@@ -35,8 +34,7 @@ type SttHandlers = {
   onClose: () => void;
 };
 
-// Deepgram's live transcription. Chunks sent before the socket opens are held, because the first
-// one carries the audio header Deepgram needs to decode the rest.
+// Deepgram's live transcription. Early chunks are held: the first carries the audio header.
 export function connectStt(key: string, handlers: SttHandlers): Stt {
   const socket = new WebSocket(`${DEEPGRAM_LISTEN}?${new URLSearchParams(STT_OPTIONS)}`, ["bearer", key]);
   const waiting: Blob[] = [];
@@ -65,8 +63,7 @@ export function connectStt(key: string, handlers: SttHandlers): Stt {
 
 type SpeakerEvents = { onFirstAudio: () => void; onIdle: () => void; onChars: (count: number) => void };
 
-// Plays sentences in order. Each clip is fetched as soon as its sentence is ready, so the next one
-// is usually decoded before the current one ends. stop() drops everything, for barge-in.
+// Plays sentences in order, fetching each clip as soon as its sentence is ready. stop() drops everything.
 export function createSpeaker(events: SpeakerEvents): Speaker {
   const context = new AudioContext();
   const analyser = context.createAnalyser();

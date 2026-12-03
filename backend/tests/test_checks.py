@@ -1,7 +1,4 @@
-"""Tests for the scenario checks: each takes an expectation and a saved record and returns a problem or None.
-
-The records are synthetic, so these run without keys, models or a database.
-"""
+"""Tests for the scenario checks: each takes an expectation and a saved record and returns a problem or None."""
 from evals.checks import (
     check_actions, check_citations, check_never_called, check_no_reask, check_no_reverify, check_no_tools, check_order,
     check_scenario, check_ticket, judged_reply,
