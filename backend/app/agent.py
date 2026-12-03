@@ -1,16 +1,18 @@
 """The support agent: a LangGraph loop where the model decides and code checks what it may do.
 
  START ─► assistant ──after_assistant──┬─ no tool calls ──────────────────────────► END
-            ▲                          ├─ only non-account tools ──► tools ─► remember ─┐
-            │                          └─ any account tool ─► guard ─┬─ ok ─► tools      │
+            ▲                          ├─ other tools only ────────► tools ─► remember ─┐
+            │                          └─ identity or account tool ─► guard ─┬─ ok ─► tools │
             │                                                        └─ refused ──┐      │
             └─────────────────────────────────────────────────────────────────────┴──────┘
 
 The model picks the next step from the last result and keeps going until it can answer. Two jobs
 stay in code, because a prompt can be ignored or attacked and code can't:
 
-- `guard` decides whether an account call may run (verified customer, their own account, plan and
-  contract checked, the plan rules in data.py) before any tool touches the account.
+- `guard` decides whether a call may run before it does: verify_identity only with an email and PIN
+  the customer actually gave (a guessed pair could match a real customer), and account calls only
+  for the verified customer's own account, with plan and contract checked and the plan rules in
+  data.py met.
 - `remember` copies what the tools established (customer, plan, contract) into the state. The model
   never writes these facts, so the guard can trust them.
 
@@ -18,6 +20,7 @@ stay in code, because a prompt can be ignored or attacked and code can't:
 turn that hits the step cap ends with a ticket instead of an error.
 """
 import math
+import re
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -30,10 +33,11 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.prebuilt import ToolNode
 
 from app import data
-from app.config import ACCOUNT_TOOLS, DEMO_TODAY, RECURSION_LIMIT
+from app.config import ACCOUNT_TOOLS, DEMO_TODAY, GUARDED_TOOLS, RECURSION_LIMIT
 from app.models import call_model, load_models
 from app.prompts import (
-    BAD_AMOUNT_NOTE, CANCELLED_NOTE, CREDIT_LIMIT_NOTE, FALLBACK_MESSAGE, MODE_RULES, NOT_RUN_NOTE,
+    BAD_AMOUNT_NOTE, CANCELLED_NOTE, CREDIT_LIMIT_NOTE, FALLBACK_MESSAGE, MADE_UP_IDENTITY_NOTE, MODE_RULES,
+    NOT_RUN_NOTE,
     ONE_ACTION_NOTE, STUCK_MESSAGE, SUPPORT_PROMPT, SWITCH_NOTE,
 )
 from app.tools import TOOLS, session_of
@@ -41,6 +45,10 @@ from app.util import text_of
 
 # The artifact keys remember copies into the state; anything else in an artifact is for the UI.
 FACT_KEYS = {"customer_id", "tier", "contract_status"}
+
+# Speech-to-text may spell a PIN out ("one one one one"); these turn the words back into digits.
+NUMBER_WORDS = {"zero": "0", "oh": "0", "one": "1", "two": "2", "three": "3", "four": "4",
+                "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9"}
 
 
 class SupportState(MessagesState):
@@ -128,14 +136,35 @@ def step_problem(call: dict, calls: list[dict]) -> str | None:
     return None
 
 
+def spoken_form(text: str) -> str:
+    """The text lower-cased, spoken emails and digits written out, spaces gone, so typed and spoken credentials match."""
+    words = [NUMBER_WORDS.get(word, word) for word in re.findall(r"[a-z0-9@._+-]+", text.lower())]
+    return " ".join(words).replace(" at ", "@").replace(" dot ", ".").replace(" ", "")
+
+
+def made_up_identity(state: SupportState, call: dict) -> str | None:
+    """Why this verify_identity call can't run (the customer never gave that email and PIN), or None."""
+    said = spoken_form(" ".join(text_of(message) for message in state["messages"] if isinstance(message, HumanMessage)))
+    email, pin = (spoken_form(str(call["args"].get(key, ""))) for key in ("email", "pin"))
+    if email and pin and email in said and pin in said:
+        return None
+    return MADE_UP_IDENTITY_NOTE
+
+
+def call_problem(state: SupportState, call: dict, calls: list[dict], session_id: str) -> str | None:
+    """Why this call can't run yet, or None; tools the guard doesn't cover always pass."""
+    if call["name"] == "verify_identity":
+        return made_up_identity(state, call)
+    if call["name"] in ACCOUNT_TOOLS:
+        return account_problem(state, call, session_id) or step_problem(call, calls)
+    return None
+
+
 def guard(state: SupportState, config: RunnableConfig) -> dict:
-    """An empty update when every account call may run, otherwise a ToolMessage for each call in the message."""
+    """An empty update when every guarded call may run, otherwise a ToolMessage for each call in the message."""
     calls = state["messages"][-1].tool_calls
     session_id = session_of(config)
-    problems = {
-        call["id"]: account_problem(state, call, session_id) or step_problem(call, calls)
-        for call in calls if call["name"] in ACCOUNT_TOOLS
-    }
+    problems = {call["id"]: call_problem(state, call, calls, session_id) for call in calls}
     if not any(problems.values()):
         return {}
     replies = [
@@ -158,11 +187,11 @@ def remember(state: SupportState) -> dict:
 
 
 def after_assistant(state: SupportState) -> str:
-    """END when the model answered, the guard when it touches an account, the tools otherwise."""
+    """END when the model answered, the guard when it verifies or touches an account, the tools otherwise."""
     calls = state["messages"][-1].tool_calls
     if not calls:
         return END
-    if any(call["name"] in ACCOUNT_TOOLS for call in calls):
+    if any(call["name"] in GUARDED_TOOLS for call in calls):
         return "guard"
     return "tools"
 

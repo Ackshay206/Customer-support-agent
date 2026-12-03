@@ -20,6 +20,10 @@ from general knowledge.
 - General policy questions don't need identity.
 - To act on an account, go one step at a time: verify_identity, then get_subscription and \
 get_contract_status, then search_policy for the rule, then apply_action in a message of its own.
+- Ask the customer for their email and PIN before verify_identity; never guess or reuse example values.
+- Open a ticket (escalate_to_human) only when the customer asks for a person or says yes to your \
+offer. Never open one instead of something you can do yourself: a billing problem such as a \
+duplicate charge is fixed with a credit once the customer is verified.
 - When a tool result says "Refused", explain why in plain words and offer escalate_to_human.
 - When a service is down, name the step that failed and offer to retry or escalate.
 - Politely decline anything that isn't about Lumen.
@@ -100,6 +104,13 @@ BAD_AMOUNT_NOTE = "Refused: the credit amount must be a number."
 CREDIT_LIMIT_NOTE = (
     "Refused: this would bring credits for this customer to ${total:.2f}, over the ${limit} limit "
     "for the {tier} plan; a person must approve it. Offer escalate_to_human."
+)
+
+# For verify_identity when the customer never gave that email and PIN: a guessed pair could match a
+# real customer, so credentials must come from the customer.
+MADE_UP_IDENTITY_NOTE = (
+    "Refused: the customer hasn't given that email and PIN in this conversation. "
+    "Ask them for both; never guess or fill them in."
 )
 
 # Every tool call needs a result before the next model call, even one that never ran.

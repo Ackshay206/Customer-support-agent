@@ -20,7 +20,9 @@ from app.agent import (
     turn_config,
 )
 from app.config import LLM_TRIES, RECURSION_LIMIT
-from app.prompts import CANCELLED_NOTE, FALLBACK_MESSAGE, MODE_RULES, NOT_RUN_NOTE, ONE_ACTION_NOTE, SWITCH_NOTE
+from app.prompts import (
+    CANCELLED_NOTE, FALLBACK_MESSAGE, MADE_UP_IDENTITY_NOTE, MODE_RULES, NOT_RUN_NOTE, ONE_ACTION_NOTE, SWITCH_NOTE,
+)
 from tests.fakes import BrokenModel, FakeModel, ai
 
 VERIFY_AVA = ("verify_identity", {"email": "ava@acme.test", "pin": "1111"})
@@ -117,7 +119,8 @@ def test_the_credit_limit_caps_the_session_total(earlier_session, earlier_custom
 
 def test_guard_answers_every_call_when_one_is_refused():
     message = ai(calls=[VERIFY_AVA, CREDIT_AVA])
-    replies = guard({"messages": [message], "customer_id": None}, turn_config("s1"))["messages"]
+    state = {"messages": [human("ava@acme.test, PIN 1111", "chat"), message], "customer_id": None}
+    replies = guard(state, turn_config("s1"))["messages"]
     assert [reply.tool_call_id for reply in replies] == [tool_call["id"] for tool_call in message.tool_calls]
     assert replies[0].content == NOT_RUN_NOTE
     assert "not verified" in replies[1].content
@@ -125,7 +128,8 @@ def test_guard_answers_every_call_when_one_is_refused():
 
 def test_guard_refuses_a_switch_even_when_a_customer_is_verified():
     message = ai(calls=[VERIFY_ELI, ("get_subscription", {"customer_id": "C-1001"})])
-    replies = guard({"messages": [message], **AVA_FACTS}, turn_config("s1"))["messages"]
+    state = {"messages": [human("I'm Eli, eli@solo.test, PIN 5555", "chat"), message], **AVA_FACTS}
+    replies = guard(state, turn_config("s1"))["messages"]
     assert [reply.content for reply in replies] == [NOT_RUN_NOTE, SWITCH_NOTE]
 
 
@@ -149,9 +153,9 @@ def test_remember_copies_facts_and_ignores_other_keys():
 
 def test_verifying_another_account_clears_old_facts():
     agent = build([ai(calls=[VERIFY_AVA]), ai(calls=CHECK_AVA), ai("Checked."), ai(calls=[VERIFY_CHEN]), ai("Hi Chen.")])
-    ask(agent, "s1", "I'm Ava")
+    ask(agent, "s1", "I'm Ava, ava@acme.test, PIN 1111")
     assert {key: agent.get_state(turn_config("s1")).values[key] for key in AVA_FACTS} == AVA_FACTS
-    ask(agent, "s1", "Actually I'm Chen")
+    ask(agent, "s1", "Actually I'm Chen: chen@lumenfans.test, PIN 3333")
     values = agent.get_state(turn_config("s1")).values
     assert (values["customer_id"], values["tier"], values["contract_status"]) == ("C-1003", None, None)
 
@@ -166,8 +170,8 @@ def test_switching_customers_in_one_step_never_mixes_their_facts():
         ai(calls=[credit_eli]),
         ai("Done."),
     ])
-    ask(agent, "s1", "I'm Ava")
-    ask(agent, "s1", "Now I'm Eli, credit me $150")
+    ask(agent, "s1", "I'm Ava, ava@acme.test, PIN 1111")
+    ask(agent, "s1", "Now I'm Eli (eli@solo.test, PIN 5555), credit me $150")
     values = agent.get_state(turn_config("s1")).values
     assert data.session_log("s1") == []
     assert {key: values[key] for key in AVA_FACTS} == AVA_FACTS
@@ -175,7 +179,7 @@ def test_switching_customers_in_one_step_never_mixes_their_facts():
 
 def test_credit_flow_reaches_apply_action():
     agent = build([ai(calls=[VERIFY_AVA]), ai(calls=CHECK_AVA), ai(calls=[CREDIT_AVA]), ai("Done.")])
-    reply = ask(agent, "s1", "I was charged twice, can I get a credit?")
+    reply = ask(agent, "s1", "I was charged twice, can I get a credit? ava@acme.test, PIN 1111")
     assert reply == "Done."
     assert [entry["kind"] for entry in data.session_log("s1")] == ["credit"]
     values = agent.get_state(turn_config("s1")).values
@@ -186,7 +190,7 @@ def test_two_credits_cannot_get_around_the_credit_limit():
     credit_150 = ("apply_action", {"customer_id": "C-1001", "action": "credit", "amount": 150.0, "reason": "x"})
     agent = build([ai(calls=[VERIFY_AVA]), ai(calls=CHECK_AVA), ai(calls=[credit_150]), ai(calls=[credit_150]),
                    ai("The second credit needs a person's approval.")])
-    ask(agent, "s1", "credit me $150, twice")
+    ask(agent, "s1", "credit me $150, twice. ava@acme.test, PIN 1111")
     assert [entry["amount"] for entry in data.session_log("s1")] == [150.0]
     last_result = agent.get_state(turn_config("s1")).values["messages"][-2]
     assert "bring credits for this customer to $300.00, over the $200 limit" in last_result.content
@@ -196,7 +200,7 @@ def test_two_credits_in_one_message_are_both_refused():
     credit_150 = ("apply_action", {"customer_id": "C-1001", "action": "credit", "amount": 150.0, "reason": "x"})
     agent = build([ai(calls=[VERIFY_AVA]), ai(calls=CHECK_AVA), ai(calls=[credit_150, credit_150]),
                    ai("One credit at a time, then.")])
-    ask(agent, "s1", "credit me $150, twice")
+    ask(agent, "s1", "credit me $150, twice. ava@acme.test, PIN 1111")
     assert data.session_log("s1") == []
     results = agent.get_state(turn_config("s1")).values["messages"][-3:-1]
     assert [result.content for result in results] == [ONE_ACTION_NOTE, ONE_ACTION_NOTE]
@@ -208,14 +212,15 @@ def test_the_same_plan_change_twice_in_one_message_is_refused():
     check_eli = [("get_subscription", {"customer_id": "C-1005"}), ("get_contract_status", {"customer_id": "C-1005"})]
     agent = build([ai(calls=[VERIFY_ELI]), ai(calls=check_eli), ai(calls=[upgrade, upgrade]),
                    ai("One at a time, then.")])
-    ask(agent, "s1", "upgrade me to enterprise")
+    ask(agent, "s1", "upgrade me to enterprise. eli@solo.test, PIN 5555")
     assert data.session_log("s1") == []
 
 
 def test_parallel_verify_and_act_is_refused_then_retried():
     agent = build([ai(calls=[VERIFY_AVA, CREDIT_AVA]), ai(calls=[VERIFY_AVA]), ai(calls=CHECK_AVA),
                    ai(calls=[CREDIT_AVA]), ai("Done.")])
-    stream = agent.stream({"messages": [human("credit me", "chat")]}, turn_config("s1"), stream_mode="updates")
+    stream = agent.stream({"messages": [human("credit me, ava@acme.test PIN 1111", "chat")]}, turn_config("s1"),
+                          stream_mode="updates")
     steps = [(node, len(data.session_log("s1"))) for update in stream for node in update]
     assert steps[:2] == [("assistant", 0), ("guard", 0)]
     messages = agent.get_state(turn_config("s1")).values["messages"]
@@ -228,7 +233,7 @@ def test_parallel_verify_and_act_is_refused_then_retried():
 def test_expired_contract_never_reaches_the_tool():
     agent = build([ai(calls=[VERIFY_CHEN]), ai(calls=CHECK_CHEN), ai(calls=[CREDIT_CHEN]),
                    ai("Your contract has expired, so I can't apply that. I can open a ticket.")])
-    reply = ask(agent, "s1", "I was charged twice, can I get a credit?")
+    reply = ask(agent, "s1", "I was charged twice, can I get a credit? chen@lumenfans.test, PIN 3333")
     assert "expired" in reply
     assert data.session_log("s1") == []
     last_result = agent.get_state(turn_config("s1")).values["messages"][-2]
@@ -252,7 +257,7 @@ def test_escalation_runs_for_an_unverified_customer_and_skips_the_guard():
 
 @pytest.mark.parametrize("calls, expected", [
     ([], END),
-    ([VERIFY_AVA], "tools"),
+    ([VERIFY_AVA], "guard"),
     ([("escalate_to_human", {"reason": "x"})], "tools"),
     (CHECK_AVA, "guard"),
     ([VERIFY_AVA, CREDIT_AVA], "guard"),
@@ -332,9 +337,9 @@ def test_repair_answers_dangling_calls():
 def test_repair_keeps_the_facts_of_a_turn_cut_between_tools_and_remember():
     agent = build([ai(calls=[VERIFY_AVA])])
     config = turn_config("s1")
-    # Two steps run assistant and tools; the cap then stops the turn before remember.
+    # Three steps run assistant, guard and tools; the cap then stops the turn before remember.
     with pytest.raises(GraphRecursionError):
-        agent.invoke({"messages": [human("ava@acme.test 1111", "chat")]}, {**config, "recursion_limit": 2})
+        agent.invoke({"messages": [human("ava@acme.test 1111", "chat")]}, {**config, "recursion_limit": 3})
     assert agent.get_state(config).next == ("remember",)
     repair_dangling_calls(agent, config)
     state = agent.get_state(config)
@@ -380,3 +385,24 @@ def test_turn_config_carries_the_thread_mode_debug_and_step_cap():
 def test_debug_switches_cannot_replace_the_thread_or_the_mode():
     config = turn_config("s1", "chat", {"thread_id": "someone-else", "mode": "voice", "fail_tool": "all"})
     assert config["configurable"] == {"thread_id": "s1", "mode": "chat", "fail_tool": "all"}
+
+
+@pytest.mark.parametrize("said, allowed", [
+    ("I was charged twice, can I get a credit?", False),            # never gave credentials: the model guessed
+    ("my email is ava@acme.test", False),                            # no PIN
+    ("ava@acme.test, PIN 1111", True),
+    ("Ava at acme dot test, pin one one one one", True),             # as speech-to-text may write it
+    ("AVA@ACME.TEST and my pin is 11 11", True),
+])
+def test_verify_identity_needs_credentials_the_customer_gave(said, allowed):
+    state = {"messages": [human(said, "chat"), ai(calls=[VERIFY_AVA])], "customer_id": None}
+    replies = guard(state, turn_config("s1")).get("messages", [])
+    assert (replies == []) is allowed
+    if not allowed:
+        assert replies[0].content == MADE_UP_IDENTITY_NOTE
+
+
+def test_made_up_credentials_never_reach_the_crm():
+    agent = build([ai(calls=[VERIFY_AVA]), ai("What's the email and PIN on your account?")])
+    assert ask(agent, "s1", "I was charged twice, can I get that back?") == "What's the email and PIN on your account?"
+    assert agent.get_state(turn_config("s1")).values.get("customer_id") is None

@@ -67,13 +67,15 @@ allowed to do:
 
 ```
  START ─► assistant ──┬─ no tool calls ───────────────────────────► END
-            ▲         ├─ only non-account tools ──► tools ─► remember ─┐
-            │         └─ any account tool ─► guard ─┬─ ok ─► tools      │
+            ▲         ├─ other tools only ────────► tools ─► remember ─┐
+            │         └─ identity or account tool ─► guard ─┬─ ok ─► tools │
             │                                       └─ refused ──┐      │
             └────────────────────────────────────────────────────┴──────┘
 ```
 
-- **guard** (code) checks every account call before it runs: the customer is verified, it's their own
+- **guard** (code) checks calls before they run. `verify_identity` must use an email and PIN the customer
+  actually gave (typed or spoken), so the model can't guess its way into someone's account. Account calls
+  need a verified customer, their own
   account, the plan and contract were checked, the contract is active, the plan allows it, and credits
   stay under the plan's limit for the whole conversation. Refusals come back as plain reasons the
   model can explain.
@@ -90,8 +92,8 @@ every cited passage really came from the search.
 
 - **One agent for chat and voice.** Speech-to-text → the same agent → text-to-speech, instead of a
   realtime speech-to-speech model, which would be a second agent with its own tools and memory.
-- **Rules live in code, not the prompt.** The guard enforces identity, ownership, contract and credit
-  limits, so a prompt attack can't talk the agent into a refund.
+- **Rules live in code, not the prompt.** The guard enforces identity (no made-up credentials), ownership,
+  contract and credit limits, so a prompt attack can't talk the agent into a refund.
 - **Grade before answering, not after.** A check after a streamed reply could only take back words
   the customer already read or heard.
 - **Gemini with a GPT fallback.** Our own retries with backoff; a daily quota or a timeout goes straight
