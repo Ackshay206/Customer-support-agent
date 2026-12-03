@@ -1,4 +1,4 @@
-"""Tests for the agent graph: the guard, remember, the scripted flows and the half-finished turns."""
+"""Tests for the agent graph: the guard, facts written by tools, the scripted flows and the half-finished turns."""
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
@@ -14,7 +14,6 @@ from app.agent import (
     finish_stuck_turn,
     guard,
     human,
-    remember,
     repair_dangling_calls,
     turn_config,
 )
@@ -145,10 +144,10 @@ def test_guard_lets_allowed_calls_through():
     assert guard(state, turn_config("s1")) == {}
 
 
-def test_remember_copies_facts_and_ignores_other_keys():
-    result = ToolMessage(content="Plan: pro", tool_call_id="c1", artifact={"tier": "pro", "sources": ["billing#1"]})
-    state = {"messages": [ai(calls=CHECK_AVA[:1]), result]}
-    assert remember(state) == {"tier": "pro"}
+def test_two_verifications_in_one_step_keep_the_later_customer():
+    agent = build([ai(calls=[VERIFY_AVA, VERIFY_ELI]), ai("Which account?")])
+    ask(agent, "s1", "ava@acme.test 1111, or my other one eli@solo.test 5555")
+    assert agent.get_state(turn_config("s1")).values["customer_id"] == "C-1005"
 
 
 def test_verifying_another_account_clears_old_facts():
@@ -251,7 +250,7 @@ def test_the_backup_model_answers_when_the_primary_fails():
 def test_escalation_runs_for_an_unverified_customer_and_skips_the_guard():
     agent = build([ai(calls=[("escalate_to_human", {"reason": "wants a person"})]), ai("Ticket T-2051 is open.")])
     stream = agent.stream({"messages": [human("get me a person", "chat")]}, turn_config("s1"), stream_mode="updates")
-    assert [node for update in stream for node in update] == ["screen", "assistant", "tools", "remember", "assistant", "review"]
+    assert [node for update in stream for node in update] == ["screen", "assistant", "tools", "assistant", "review"]
     assert [entry["kind"] for entry in data.session_log("s1")] == ["ticket"]
 
 
@@ -335,12 +334,12 @@ def test_repair_answers_dangling_calls():
     assert "Ran twice." not in replies
 
 
-def test_repair_keeps_the_facts_of_a_turn_cut_between_tools_and_remember():
+def test_a_turn_cut_right_after_the_tools_keeps_their_facts():
     agent = build([ai(calls=[VERIFY_AVA])])
     config = turn_config("s1")
     with pytest.raises(GraphRecursionError):
         agent.invoke({"messages": [human("ava@acme.test 1111", "chat")]}, {**config, "recursion_limit": 4})
-    assert agent.get_state(config).next == ("remember",)
+    assert agent.get_state(config).next == ("assistant",)
     repair_dangling_calls(agent, config)
     state = agent.get_state(config)
     assert state.values.get("customer_id") == "C-1001"

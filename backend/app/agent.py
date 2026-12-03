@@ -2,16 +2,17 @@
 
  START ─► screen ─┬─ injection ─► END (fixed reply)
                   └─► assistant ─┬─ no tool calls ─► review ─► END
-                        ▲        ├─ other tools ───────────► tools ─► remember ─┐
+                        ▲        ├─ other tools ───────────► tools ───────┐
                         │        └─ identity or account tool ─► guard ─┬─ ok ─► tools
                         │                                              └─ refused ─┐
                         └──────────────────────────────────────────────────────────┘
 
-The model can be ignored or talked round; code can't, so code checks every action (`guard`) and
-writes every verified fact (`remember`).
+The model can be ignored or talked round; code can't, so code checks every action (`guard`) and the
+tools themselves write every verified fact into the state (a Command), never the model.
 """
 import math
 import re
+from typing import Annotated
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -42,11 +43,16 @@ NUMBER_WORDS = {"zero": "0", "oh": "0", "one": "1", "two": "2", "three": "3", "f
                 "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9"}
 
 
+def latest(old: object, new: object) -> object:
+    """The newer value; two tools in one step may both write a fact, and the later call wins."""
+    return new
+
+
 class SupportState(MessagesState):
-    """The conversation plus the facts tools established; only `remember` writes the facts."""
-    customer_id: str | None
-    tier: str | None              # "free" | "pro" | "enterprise"
-    contract_status: str | None   # "active" | "expired" | "disputed"
+    """The conversation plus the facts the tools established; only the tools write them."""
+    customer_id: Annotated[str | None, latest]
+    tier: Annotated[str | None, latest]              # "free" | "pro" | "enterprise"
+    contract_status: Annotated[str | None, latest]   # "active" | "expired" | "disputed"
 
 
 def facts_note(state: SupportState) -> str:
@@ -163,17 +169,6 @@ def guard(state: SupportState, config: RunnableConfig) -> dict:
     return {"messages": replies}
 
 
-def remember(state: SupportState) -> dict:
-    """The facts carried by the tool results just added, which the graph copies into the state."""
-    facts = {}
-    for message in reversed(state["messages"]):
-        if not isinstance(message, ToolMessage):
-            break
-        found = {key: value for key, value in (message.artifact or {}).items() if key in FACT_KEYS}
-        facts = found | facts  # newer results win
-    return facts
-
-
 def review(state: SupportState, config: RunnableConfig) -> dict:
     """An empty update when the final reply passes the checks, otherwise the reply replaced by WITHHELD_MESSAGE."""
     reply = state["messages"][-1]
@@ -240,14 +235,12 @@ def build_agent(
     builder.add_node("assistant", assistant)
     builder.add_node("guard", guard)
     builder.add_node("tools", ToolNode(TOOLS, handle_tool_errors=True))
-    builder.add_node("remember", remember)
     builder.add_node("review", review)
     builder.add_edge(START, "screen")
     builder.add_conditional_edges("screen", after_screen, ["assistant", END])
     builder.add_conditional_edges("assistant", after_assistant, ["guard", "tools", "review"])
     builder.add_conditional_edges("guard", after_guard, ["tools", "assistant"])
-    builder.add_edge("tools", "remember")
-    builder.add_edge("remember", "assistant")
+    builder.add_edge("tools", "assistant")
     builder.add_edge("review", END)
     return builder.compile(checkpointer=checkpointer)
 
@@ -275,11 +268,7 @@ def unanswered_calls(messages: list) -> list[dict]:
 
 
 def repair_dangling_calls(agent: CompiledStateGraph, config: dict) -> None:
-    """Answer each tool call that a cancelled or capped turn left without a result, keeping any facts found."""
-    state = agent.get_state(config)
-    # Cut after the tools ran but before remember: copy their facts now, or the guard never sees them.
-    if state.next == ("remember",):
-        agent.update_state(config, remember(state.values), as_node="remember")
+    """Answer each tool call that a cancelled or capped turn left without a result."""
     for call in unanswered_calls(agent.get_state(config).values.get("messages", [])):
         note = ToolMessage(content=CANCELLED_NOTE, tool_call_id=call["id"], name=call["name"])
         agent.update_state(config, {"messages": [note]}, as_node="guard")

@@ -128,7 +128,19 @@ def result_events(message: ToolMessage, turn: dict) -> list[dict]:
     return events
 
 
-def update_events(node: str, update: dict | None, turn: dict) -> list[dict]:
+def tool_events(update: dict | list[dict], turn: dict) -> list[dict]:
+    """Result events for each tool message, then a facts event when the tools wrote any facts."""
+    # Tools that return a Command arrive as a list of small updates, one key each.
+    updates = update if isinstance(update, list) else [update]
+    events = [event for part in updates for message in part.get("messages", []) for event in result_events(message, turn)]
+    facts = {key: value for part in updates for key, value in part.items() if key in FACT_KEYS}
+    if facts:
+        turn["facts"] = turn["facts"] | facts
+        events.append({"type": "facts", **turn["facts"]})
+    return events
+
+
+def update_events(node: str, update: dict | list | None, turn: dict) -> list[dict]:
     """The events one node's update means for the UI; most nodes may send no update at all."""
     if not update:
         return []
@@ -138,11 +150,10 @@ def update_events(node: str, update: dict | None, turn: dict) -> list[dict]:
         return screen_events(update["messages"][-1], turn)
     if node == "review":
         return review_events(update["messages"][-1], turn)
-    if node in ("guard", "tools"):
+    if node == "guard":
         return [event for message in update["messages"] for event in result_events(message, turn)]
-    if node == "remember":
-        turn["facts"] = turn["facts"] | update
-        return [{"type": "facts", **turn["facts"]}]
+    if node == "tools":
+        return tool_events(update, turn)
     return []
 
 

@@ -1,12 +1,15 @@
 """The agent's tools: account tools over the mock CRM, and the policy search.
 
-Each returns (content for the model, artifact for the UI and the guard) and never raises. Plan rules
-are checked by the guard before a tool runs, not here.
+None of them raise. The three that establish facts (who the customer is, their plan, their contract)
+return a Command, which adds the result and writes those facts to the state in one step; the others
+return (content for the model, artifact for the UI). Plan rules are checked by the guard, not here.
 """
-from typing import Literal
+from typing import Annotated, Literal
 
+from langchain_core.messages import ToolMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import tool
+from langchain_core.tools import InjectedToolCallId, tool
+from langgraph.types import Command
 
 from app import data, rag
 from app.config import SYSTEM_NAMES
@@ -36,28 +39,36 @@ def no_customer(customer_id: str) -> tuple[str, dict]:
     return f"No customer with id {customer_id}.", {}
 
 
-@tool(response_format="content_and_artifact")
-def verify_identity(email: str, pin: str, config: RunnableConfig) -> tuple[str, dict]:
+def reply(call_id: str, name: str, content: str, artifact: dict | None = None, facts: dict | None = None) -> Command:
+    """The tool's result as a ToolMessage, with any facts it established written straight into the state."""
+    message = ToolMessage(content=content, artifact=artifact or {}, tool_call_id=call_id, name=name)
+    return Command(update={"messages": [message], **(facts or {})})
+
+
+@tool
+def verify_identity(
+    email: str, pin: str, config: RunnableConfig, call_id: Annotated[str, InjectedToolCallId]
+) -> Command:
     """Check the customer's email and PIN. Call this before any account lookup or change."""
     if failing(config, "verify_identity"):
-        return service_down("verify_identity")
+        return reply(call_id, "verify_identity", *service_down("verify_identity"))
     customer = data.find_customer(email, pin)
     if customer is None:
-        return "No customer matches that email and PIN. Ask them to check both.", {}
-    content = f"Verified: {customer['name']}, customer {customer['id']}."
+        return reply(call_id, "verify_identity", "No customer matches that email and PIN. Ask them to check both.")
     # Cleared so a previous customer's plan and contract can't carry over.
-    return content, {"customer_id": customer["id"], "tier": None, "contract_status": None}
+    facts = {"customer_id": customer["id"], "tier": None, "contract_status": None}
+    return reply(call_id, "verify_identity", f"Verified: {customer['name']}, customer {customer['id']}.", facts, facts)
 
 
-@tool(response_format="content_and_artifact")
-def get_subscription(customer_id: str, config: RunnableConfig) -> tuple[str, dict]:
+@tool
+def get_subscription(customer_id: str, config: RunnableConfig, call_id: Annotated[str, InjectedToolCallId]) -> Command:
     """Get the customer's plan, seats, monthly price, billing status and last three charges."""
     if failing(config, "get_subscription"):
-        return service_down("get_subscription")
+        return reply(call_id, "get_subscription", *service_down("get_subscription"))
     customer_id = data.normalize_id(customer_id)
     customer = data.CUSTOMERS.get(customer_id)
     if customer is None:
-        return no_customer(customer_id)
+        return reply(call_id, "get_subscription", *no_customer(customer_id))
     lines = [
         f"Plan: {customer['tier']}, {customer['seats']} seats, ${customer['monthly_price']:.2f}/month.",
         f"Billing status: {customer['billing_status']}.",
@@ -71,23 +82,27 @@ def get_subscription(customer_id: str, config: RunnableConfig) -> tuple[str, dic
     for entry in data.actions_for(session_id, "plan_change", customer_id):
         lines.append(f"Scheduled plan change: {entry['new_plan']} from the next billing period, "
                      f"reference {entry['reference']}.")
-    return "\n".join(lines), {"tier": customer["tier"]}
+    facts = {"tier": customer["tier"]}
+    return reply(call_id, "get_subscription", "\n".join(lines), facts, facts)
 
 
-@tool(response_format="content_and_artifact")
-def get_contract_status(customer_id: str, config: RunnableConfig) -> tuple[str, dict]:
+@tool
+def get_contract_status(
+    customer_id: str, config: RunnableConfig, call_id: Annotated[str, InjectedToolCallId]
+) -> Command:
     """Get the customer's contract status, start and end dates, and terms."""
     if failing(config, "get_contract_status"):
-        return service_down("get_contract_status")
+        return reply(call_id, "get_contract_status", *service_down("get_contract_status"))
     customer_id = data.normalize_id(customer_id)
     contract = data.CONTRACTS.get(customer_id)
     if contract is None:
-        return no_customer(customer_id)
+        return reply(call_id, "get_contract_status", *no_customer(customer_id))
     content = (f"Contract status: {contract['status']}. "
                f"Started {contract['start']}, ends {contract['end']}. Terms: {contract['terms']}")
     if contract["status"] != "active":
         content += " " + CONTRACT_HOLD_NOTE.format(status=contract["status"])
-    return content, {"contract_status": contract["status"]}
+    facts = {"contract_status": contract["status"]}
+    return reply(call_id, "get_contract_status", content, facts, facts)
 
 
 def policy_reply(found: dict) -> tuple[str, dict]:

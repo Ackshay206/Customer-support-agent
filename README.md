@@ -72,15 +72,14 @@ graph TD
     START([START])
     END([END])
     START --> screen
+    screen -. injection .-> END
+    screen -. ordinary message .-> assistant
     assistant -. identity or account tool .-> guard
     assistant -. no tool calls .-> review
     assistant -. other tools .-> tools
     guard -. refused .-> assistant
     guard -. allowed .-> tools
-    remember --> assistant
-    screen -. injection .-> END
-    screen -. ordinary message .-> assistant
-    tools --> remember
+    tools --> assistant
     review --> END
 ```
 
@@ -91,8 +90,9 @@ graph (`python -m app.diagram`), and a test fails if this copy stops matching it
   actually gave (typed or spoken). Account calls need a verified customer, their own account, the plan
   and contract checked, an active contract, a plan that allows the action, and credits under the plan's
   limit for the whole conversation. Refusals come back as plain reasons the model can explain.
-- **remember** (code) copies what the tools established (customer, plan, contract) into the state.
-  The model never writes these facts, so the guard can trust them.
+- **The tools write the facts.** `verify_identity`, `get_subscription` and `get_contract_status` return a
+  LangGraph `Command` that adds their result and writes the customer, plan or contract into the state in
+  the same step. The model never writes these facts, so the guard can trust them.
 - **screen** and **review** are the input and output guardrails (below).
 
 **Grounding** happens before the answer. `search_policy` embeds the question, takes the 4 nearest policy
