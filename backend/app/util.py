@@ -1,9 +1,4 @@
-"""Small helpers shared by the agent: reading replies, pricing calls, streaming events.
-
-    model reply --text_of--> plain text
-    usage dict  --cost_of--> USD
-    any node    --emit-----> the graph's custom stream (no-op outside a graph)
-"""
+"""Small helpers: reading replies, pricing calls, streaming events."""
 from langchain_core.messages import BaseMessage
 from langgraph.config import get_stream_writer
 
@@ -11,12 +6,7 @@ from app import config
 
 
 def text_of(message: BaseMessage | str | list) -> str:
-    """The text of a model reply.
-
-    Newer Gemini models return .content as a list of content blocks rather
-    than a string, so anything that treats .content as text breaks on them.
-    Everything in this project that reads a reply goes through here.
-    """
+    """The text of a model reply; newer Gemini models return content as a list of blocks."""
     content = getattr(message, "content", message)
     if isinstance(content, str):
         return content
@@ -44,11 +34,9 @@ def cost_of(model_name: str, usage: dict | None) -> float:
 
 def emit(event: dict) -> None:
     """Send an event to the graph's custom stream; does nothing outside a graph."""
-    # RuntimeError outside any runnable; KeyError in a runnable that isn't a graph run, such as a
-    # tool invoked on its own by a test or an eval.
     try:
         writer = get_stream_writer()
-    except (RuntimeError, KeyError):
+    except (RuntimeError, KeyError):  # outside a graph run, e.g. a tool called by a test
         return
     writer(event)
 

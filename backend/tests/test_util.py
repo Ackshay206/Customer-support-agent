@@ -32,7 +32,6 @@ def test_emit_outside_a_graph_does_nothing():
 
 
 def test_emit_in_a_runnable_outside_a_graph_does_nothing():
-    # A tool invoked on its own (tests, evals) runs with a config but without a graph's stream writer.
     RunnableLambda(lambda _: emit({"type": "step"})).invoke(None, config={"configurable": {}})
 
 

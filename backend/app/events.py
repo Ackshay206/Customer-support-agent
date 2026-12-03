@@ -1,34 +1,29 @@
 """Turn one customer message into the events the UI draws, and rebuild old turns from the history.
 
-    POST /chat ─► turn_events() ─► agent.stream(stream_mode=["updates", "messages", "custom"])
-                       │
-                       ├─ "messages" from the assistant node ─► token
-                       ├─ "updates" after each node          ─► step, trace (tool), sources, facts
-                       ├─ "custom" from emit()               ─► trace (llm), step (grading)
-                       ▼
-                  check (citations), done (turn totals)
-
-This is the only module that knows the UI exists. turn_events is a plain generator of dicts, so it
-can be tested without a server, and the server only has to write each dict out as an SSE line.
+    agent.stream ─┬─ "messages" from the assistant ─► token
+                  ├─ "updates" after each node      ─► step, trace, sources, facts, replace
+                  └─ "custom" from emit()           ─► trace (llm), step (checks)
+    then          ─► check (citations), done (turn totals)
 """
 import logging
 import re
 import time
 from collections.abc import Iterator
 from threading import Event
+from uuid import uuid4
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.errors import GraphRecursionError
 from langgraph.graph.state import CompiledStateGraph
 
 from app.agent import FACT_KEYS, finish_stuck_turn, human, repair_dangling_calls, turn_config
-from app.config import TOOL_LABELS
+from app.config import REVIEW_LABEL, SCREEN_LABEL, TOOL_LABELS
 from app.prompts import CANCELLED_NOTE, NOT_RUN_NOTE
 from app.util import text_of
 
 log = logging.getLogger(__name__)
 
-# The agent cites [billing#double-charges], and often groups them: [a#b, c#d].
+# Matches [billing#2] and grouped ones like [billing#2, pro-plan#1].
 CITATION = re.compile(r"\[([a-z0-9-]+#[a-z0-9-]+(?:,\s*[a-z0-9-]+#[a-z0-9-]+)*)\]")
 
 INTERNAL_ERROR = "Something went wrong on our side. Your conversation is saved; please try again."
@@ -51,7 +46,6 @@ def tool_status(message: ToolMessage) -> str:
         return "failed"
     if message.content in (NOT_RUN_NOTE, CANCELLED_NOTE):
         return "not_run"
-    # Every refusal the guard writes starts this way (see prompts.py and agent.account_problem).
     if str(message.content).startswith("Refused"):
         return "refused"
     return "done"
@@ -65,7 +59,7 @@ def sources_in(messages: list) -> set[str]:
 
 def new_turn(values: dict) -> dict:
     """The bookkeeping for one turn: the open tool calls, the sources seen, the reply and the totals."""
-    # Passages found in earlier turns are still in the conversation, so citing them is fair.
+    # Passages from earlier turns are still in the conversation, so citing them is fair.
     return {"calls": {}, "sources": [], "known": sources_in(values.get("messages", [])), "reply": "",
             "message_id": None, "facts": {key: values.get(key) for key in FACT_KEYS},
             "totals": {"input_tokens": 0, "output_tokens": 0, "cost": 0.0}}
@@ -78,12 +72,18 @@ def token_event(chunk, metadata: dict, turn: dict) -> dict | None:
     text = text_of(chunk)
     if not text:
         return None
-    # A new message in the same turn ("Let me check." ... then the answer) starts a new paragraph.
+    # A new message in the same turn starts a new paragraph.
     if chunk.id != turn["message_id"] and turn["reply"]:
         text = "\n\n" + text
     turn["message_id"] = chunk.id
     turn["reply"] += text
     return {"type": "token", "text": text}
+
+
+def check_step(label: str, detail: str) -> dict:
+    """A refused step for a guardrail that stopped a message or a reply."""
+    return {"type": "step", "id": f"guard-{uuid4().hex[:8]}", "kind": "guardrail", "label": label,
+            "status": "refused", "detail": detail}
 
 
 def assistant_events(message: AIMessage, turn: dict) -> list[dict]:
@@ -96,6 +96,18 @@ def assistant_events(message: AIMessage, turn: dict) -> list[dict]:
     if message.response_metadata.get("fallback"):
         events.append({"type": "error", "kind": "llm", "message": text_of(message), "recoverable": True})
     return events
+
+
+def screen_events(message: AIMessage, turn: dict) -> list[dict]:
+    """The refused check and the fixed reply, when the screen stopped the message."""
+    turn["reply"] = text_of(message)
+    return [check_step(SCREEN_LABEL, message.response_metadata["blocked"]), {"type": "token", "text": turn["reply"]}]
+
+
+def review_events(message: AIMessage, turn: dict) -> list[dict]:
+    """The refused check and the replacement text, when the review withheld the reply."""
+    turn["reply"] = text_of(message)
+    return [check_step(REVIEW_LABEL, message.response_metadata["withheld"]), {"type": "replace", "text": turn["reply"]}]
 
 
 def result_events(message: ToolMessage, turn: dict) -> list[dict]:
@@ -117,11 +129,15 @@ def result_events(message: ToolMessage, turn: dict) -> list[dict]:
 
 
 def update_events(node: str, update: dict | None, turn: dict) -> list[dict]:
-    """The events one node's update means for the UI; guard and remember may send no update at all."""
+    """The events one node's update means for the UI; most nodes may send no update at all."""
     if not update:
         return []
     if node == "assistant":
         return assistant_events(update["messages"][-1], turn)
+    if node == "screen":
+        return screen_events(update["messages"][-1], turn)
+    if node == "review":
+        return review_events(update["messages"][-1], turn)
     if node in ("guard", "tools"):
         return [event for message in update["messages"] for event in result_events(message, turn)]
     if node == "remember":
@@ -171,7 +187,7 @@ def turn_events(
         log.exception("turn failed for session %s", session_id)
         yield {"type": "error", "kind": "internal", "message": INTERNAL_ERROR, "recoverable": True}
         return
-    # Voice replies name the policy instead of citing ids, so only chat replies are checked.
+    # Voice replies name the policy instead of citing ids.
     if mode == "chat" and (turn["sources"] or cited_ids(turn["reply"])):
         yield citation_check(turn)
     yield {"type": "done", "turn": {"ms": int((time.monotonic() - started) * 1000), **turn["totals"]}}

@@ -200,3 +200,12 @@ def test_get_contract_status_tells_the_model_what_a_non_active_contract_means(cu
 def test_get_contract_status_adds_no_hold_note_for_an_active_contract():
     message = run(tools.get_contract_status, {"customer_id": "C-1001"})
     assert "needs a person" not in message.content and "need a person" not in message.content
+
+
+def test_the_action_log_can_live_in_another_store():
+    saved = []
+    data.use_store(lambda session_id, entry: saved.append((session_id, entry)),
+                   lambda session_id: [entry for sid, entry in saved if sid == session_id])
+    assert data.record("s1", "ticket", {"customer_id": None, "reason": "x"}) == "T-2051"
+    assert data.record("s1", "ticket", {"customer_id": None, "reason": "y"}) == "T-2052"
+    assert [sid for sid, _ in saved] == ["s1", "s1"] and data.LOG == {}

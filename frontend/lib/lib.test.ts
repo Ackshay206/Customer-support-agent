@@ -13,6 +13,13 @@ describe("parseSse", () => {
 });
 
 describe("reduceEvent", () => {
+  it("replaces a withheld reply", () => {
+    let state = reduceEvent(initialState("s1"), { type: "send", text: "hi", mode: "chat" });
+    state = reduceEvent(state, { type: "token", text: "Your reference is CR-9999." });
+    state = reduceEvent(state, { type: "replace", text: "I stopped that reply." });
+    expect(state.turns[0].reply).toBe("I stopped that reply.");
+  });
+
   it("builds a turn from send, steps, tokens and done", () => {
     let state = reduceEvent(initialState("s1"), { type: "send", text: "hi", mode: "chat" });
     state = reduceEvent(state, { type: "step", id: "c1", label: "Verifying identity", status: "running" });

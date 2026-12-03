@@ -1,13 +1,7 @@
 """The agent's tools: account tools over the mock CRM, and the policy search.
 
-    model --tool call--> tools.py --reads/writes--> data.py
-                           |      --search_policy--> rag.py (embed, pgvector, grade)
-                           |
-                           +-- (content for the model, artifact for the UI and the guard)
-
-Each tool returns (content, artifact) and never raises. The debug switch `fail_tool` makes a tool
-fail on purpose so the failure path can be demonstrated. Plan rules (contract active, plan allowed,
-credit limit) are not checked here; the guard node decides those before the tool runs.
+Each returns (content for the model, artifact for the UI and the guard) and never raises. Plan rules
+are checked by the guard before a tool runs, not here.
 """
 from typing import Literal
 
@@ -16,7 +10,10 @@ from langchain_core.tools import tool
 
 from app import data, rag
 from app.config import SYSTEM_NAMES
-from app.prompts import CONTRACT_HOLD_NOTE, GAP_NOTE, PARTIAL_NOTE, PLAN_SCHEDULED_NOTE, SEARCH_DOWN_NOTE, SERVICE_DOWN_NOTE
+from app.prompts import (
+    CONTRACT_HOLD_NOTE, GAP_NOTE, PARTIAL_NOTE, PASSAGES_HEADER, PLAN_SCHEDULED_NOTE, SEARCH_DOWN_NOTE,
+    SERVICE_DOWN_NOTE,
+)
 
 
 def session_of(config: RunnableConfig) -> str:
@@ -48,7 +45,7 @@ def verify_identity(email: str, pin: str, config: RunnableConfig) -> tuple[str, 
     if customer is None:
         return "No customer matches that email and PIN. Ask them to check both.", {}
     content = f"Verified: {customer['name']}, customer {customer['id']}."
-    # tier and contract_status are cleared so facts from a previous customer can't carry over.
+    # Cleared so a previous customer's plan and contract can't carry over.
     return content, {"customer_id": customer["id"], "tier": None, "contract_status": None}
 
 
@@ -95,14 +92,13 @@ def get_contract_status(customer_id: str, config: RunnableConfig) -> tuple[str, 
 
 def policy_reply(found: dict) -> tuple[str, dict]:
     """The content and artifact for a search: the passages, the passages with a caveat, or a note."""
-    # sources lists only passages the model is shown, so the UI never puts chips on a gap reply.
     artifact = {"sources": [], "verdict": found["verdict"], "best": found["best"], "reason": found["reason"]}
     if found["verdict"] == "unavailable":
         return SEARCH_DOWN_NOTE, artifact | {"failed": True}
     if found["verdict"] not in ("answers", "partial"):
         return GAP_NOTE, artifact
     artifact["sources"] = [{key: hit[key] for key in ("id", "doc", "section", "score")} for hit in found["hits"]]
-    content = rag.format_passages(found["hits"])
+    content = PASSAGES_HEADER + "\n\n" + rag.format_passages(found["hits"])
     if found["verdict"] == "partial":
         content += "\n\n" + PARTIAL_NOTE.format(reason=found["reason"])
     return content, artifact
@@ -114,7 +110,6 @@ def search_policy(query: str, config: RunnableConfig, tier: str = "all") -> tupl
     if failing(config, "search_policy"):
         return service_down("search_policy")
     tier = tier.strip().lower()
-    # Anything that isn't a plan name (e.g. "gold") searches only the policies for every plan.
     if tier not in data.PLANS:
         tier = "all"
     return policy_reply(rag.search(query, tier, config))
@@ -154,7 +149,6 @@ def apply_action(
     if failing(config, "apply_action"):
         return service_down("apply_action")
     customer_id = data.normalize_id(customer_id)
-    # The model may write "Pro" or " PRO "; the plan names are stored in lower case.
     new_plan = (new_plan or "").strip().lower()
     customer = data.CUSTOMERS.get(customer_id)
     if customer is None:

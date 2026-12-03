@@ -1,24 +1,8 @@
 """Policy retrieval: embed the question, find the nearest passages, then check they answer it.
 
-    search(query, tier)
-       │  embed the query
-       ▼
-     top 4 chunks where tier IN ('all', tier), by cosine similarity
-       │
-       ├─ embedding or database fails ───────────────────► unavailable
-       ├─ no chunks, or best score < MIN_SCORE ──────────► below_threshold   (no model call)
-       ▼
-     grade: do these passages answer the query?            (structured output, one call_model)
-       ├─ no model gave a verdict ─► unavailable
-       └─ answers | partial | none
-
-Confidence has two stages. The score threshold (MIN_SCORE) is free and catches clearly off-topic
-questions. The grader is one model call that catches passages which are on topic but don't answer
-the question. Grading happens before the agent writes its reply, not after: a check on a streamed
-reply could only take back words the customer has already read or heard.
-
-Gemini embeds questions and passages with different task types (RETRIEVAL_QUERY at search,
-RETRIEVAL_DOCUMENT at ingest), so that a question lands near the passage that answers it.
+    search ─► embed ─► top 4 chunks for the plan ─┬─ search failed ─────────► unavailable
+                                                  ├─ best < MIN_SCORE ──────► below_threshold (no model call)
+                                                  └─► grader ─► answers | partial | none
 """
 import time
 from functools import cache
@@ -51,7 +35,6 @@ def embedder() -> GoogleGenerativeAIEmbeddings:
 
 def embed_query(text: str) -> list[float]:
     """The embedding of a customer's question."""
-    # The wrapper defaults to these task types too; naming them keeps the choice visible.
     return embedder().embed_query(text, task_type="RETRIEVAL_QUERY")
 
 
@@ -62,7 +45,7 @@ def embed_documents(texts: list[str]) -> list[list[float]]:
 
 def format_passages(hits: list[dict]) -> str:
     """The passages as text for a model, each headed by the id the agent cites."""
-    return "\n\n".join(f"[{hit['id']}] {hit['doc']} › {hit['section']}\n{hit['text']}" for hit in hits)
+    return "\n\n".join(f"[{hit['id']}] {hit['text']}" for hit in hits)
 
 
 def grade(query: str, passages: list[dict], config: RunnableConfig | None = None) -> Grade | None:
@@ -70,7 +53,7 @@ def grade(query: str, passages: list[dict], config: RunnableConfig | None = None
     graders = [(name, model.with_structured_output(Grade, include_raw=True)) for name, model in load_models()]
     prompt = GRADE_PROMPT.format(query=query, passages=format_passages(passages))
     result = call_model(graders, [HumanMessage(content=prompt)], "grade", config)
-    # A reply that didn't parse has parsed=None: passages nobody checked must never count as support.
+    # An unparsed reply has parsed=None: unchecked passages never count as support.
     return result["parsed"] if result else None
 
 
@@ -83,7 +66,7 @@ def search(query: str, tier: str, config: RunnableConfig | None = None) -> dict:
     """The nearest passages this tier can see, with a verdict on whether they answer the query."""
     try:
         hits = db.search_chunks(embed_query(query), tier, TOP_K)
-    except Exception as error:  # the boundary: the embedding service (or the database) is down
+    except Exception as error:  # the boundary: the embedding service or the database is down
         return outcome([], "unavailable", f"search failed ({type(error).__name__})")
     if not hits:
         return outcome(hits, "below_threshold", "no passages for this plan")

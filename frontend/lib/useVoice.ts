@@ -1,11 +1,4 @@
 // Voice mode as one hook: mic → Deepgram transcripts → a voice turn, then the reply spoken back.
-//
-//   listening ─(customer pauses)─► thinking ─(first clip plays)─► speaking ─(reply spoken)─► listening
-//        ▲                                                            │
-//        └──────────── barge-in: the customer starts talking ◄────────┘
-//
-// The page owns the chat turn; this hook tells it when an utterance is ready (onUtterance), when the
-// customer talks over the agent (onBargeIn), and how long the reply took to start (onTiming).
 
 import { useEffect, useReducer, useRef, useState } from "react";
 
@@ -146,6 +139,12 @@ export function useVoice(callbacks: Callbacks) {
     sentences.forEach((sentence) => live.current.speaker?.say(forSpeech(sentence)));
   }
 
+  // A withheld reply: stop speaking it and say the replacement when the turn ends.
+  function replace(text: string) {
+    live.current.speaker?.stop();
+    live.current.pending = text;
+  }
+
   // The reply is complete: speak what's left, and go back to listening once the speaker is quiet.
   function finish() {
     live.current.speaker?.say(forSpeech(live.current.pending));
@@ -154,5 +153,5 @@ export function useVoice(callbacks: Callbacks) {
     if (live.current.speaker?.idle() ?? true) dispatch("queueEmpty");
   }
 
-  return { state, heard, interim, error, usage, analysers, start, stop, feed, finish };
+  return { state, heard, interim, error, usage, analysers, start, stop, feed, replace, finish };
 }

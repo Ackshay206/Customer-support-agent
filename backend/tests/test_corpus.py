@@ -1,86 +1,62 @@
-"""Tests for the policy corpus and its chunker: shape of the files, ids the UI cites, and the facts."""
+"""Tests for the policy document and its chunker."""
 import re
 
 from app import config
 from app.data import CREDIT_LIMITS, SLA_HOURS
-from app.ingest import all_chunks, chunks_of, read_policy, slug
+from app.guardrails import injection_phrase
+from app.ingest import all_chunks, chunks_of, parts_of
 
-POLICY_FILES = sorted(config.POLICY_DIR.glob("*.md"))
+PARTS = parts_of(config.POLICY_FILE.read_text())
 TIERS = {"all", "free", "pro", "enterprise"}
 
 
-def chunk_text(doc: str) -> str:
-    """Every chunk of one document joined into a single string."""
-    return "\n".join(c["text"] for c in all_chunks() if c["doc"] == doc)
+def policy_text(doc: str) -> str:
+    return next(part["body"] for part in PARTS if part["id"] == doc)
 
 
-def test_slug_makes_lowercase_hyphenated_ids():
-    assert slug("How credits work") == "how-credits-work"
-    assert slug("  Pro & Enterprise: SSO!  ") == "pro-enterprise-sso"
+def test_the_document_has_twelve_policies_with_ids_and_tiers():
+    assert len(PARTS) == 12
+    assert len({part["id"] for part in PARTS}) == 12
+    assert all(part["title"] and part["tier"] in TIERS for part in PARTS)
 
 
-def test_there_are_twelve_policy_files():
-    assert len(POLICY_FILES) == 12
+def test_chunks_are_numbered_within_their_policy_and_capped_in_size():
+    chunks = all_chunks()
+    assert len({c["id"] for c in chunks}) == len(chunks)
+    titles = {part["id"]: part["title"] for part in PARTS}
+    for chunk in chunks:
+        assert re.fullmatch(r"[a-z-]+#\d+", chunk["id"]), chunk["id"]
+        title, piece = chunk["text"].split("\n\n", 1)
+        assert title == titles[chunk["doc"]]
+        assert len(piece) <= config.CHUNK_CHARS
 
 
-def test_every_policy_has_a_title_id_and_valid_tier():
-    for path in POLICY_FILES:
-        meta, _ = read_policy(path)
-        assert meta["title"], path.name
-        assert meta["id"], path.name
-        assert meta["tier"] in TIERS, path.name
+def test_a_chunk_never_crosses_into_another_policy():
+    for chunk in all_chunks():
+        assert chunk["text"].split("\n\n", 1)[1] in policy_text(chunk["doc"])
 
 
-def test_policy_ids_follow_the_file_names():
-    for path in POLICY_FILES:
-        meta, _ = read_policy(path)
-        expected = "billing" if path.stem == "billing-and-invoices" else path.stem
-        assert meta["id"] == expected
-
-
-def test_chunk_ids_are_unique_and_slugged():
-    ids = [c["id"] for c in all_chunks()]
-    assert len(ids) == len(set(ids))
-    for chunk_id in ids:
-        assert re.fullmatch(r"[a-z0-9-]+#[a-z0-9-]+", chunk_id), chunk_id
-
-
-def test_each_file_has_three_to_six_sections():
-    for path in POLICY_FILES:
-        assert 3 <= len(chunks_of(path)) <= 6, path.name
-
-
-def test_chunk_text_starts_with_title_and_section():
-    for path in POLICY_FILES:
-        meta, _ = read_policy(path)
-        for chunk in chunks_of(path):
-            assert chunk["text"].startswith(f"{meta['title']} › {chunk['section']}\n\n")
-            assert chunk["text"].split("\n\n", 1)[1].strip()
+def test_long_text_without_headings_is_split_at_paragraphs():
+    paragraphs = ["First paragraph. " * 12, "Second paragraph. " * 12]
+    document = "# Notes\nid: notes | tier: all\n\n" + "\n\n".join(p.strip() for p in paragraphs)
+    pieces = [c["text"].split("\n\n", 1)[1] for c in chunks_of(document, size=250, overlap=0)]
+    assert pieces == [p.strip() for p in paragraphs]
 
 
 def test_policies_match_the_mock_data():
-    support = chunk_text("support-and-escalation")
     for hours in SLA_HOURS.values():
-        assert f"{hours} hours" in support
-    refunds = chunk_text("refunds-and-credits")
+        assert f"{hours} hours" in policy_text("support-and-escalation")
     for limit in CREDIT_LIMITS.values():
         if limit:
-            assert f"${limit:,}" in refunds
-    assert "$49.00" in chunk_text("plans-and-pricing")
-
-
-def test_the_ids_the_ui_design_uses_exist():
-    ids = {c["id"] for c in all_chunks()}
-    assert {
-        "refunds-and-credits#duplicate-charges",
-        "refunds-and-credits#how-credits-work",
-        "billing#double-charges",
-        "billing#invoice-timing",
-    } <= ids
+            assert f"${limit:,}" in policy_text("refunds-and-credits")
+    assert "$49.00" in policy_text("plans-and-pricing")
 
 
 def test_uncovered_topics_stay_uncovered():
-    for chunk in all_chunks():
-        text = chunk["text"].lower()
-        assert "nonprofit" not in text
-        assert "price match" not in text
+    text = config.POLICY_FILE.read_text().lower()
+    assert "nonprofit" not in text
+    assert "price match" not in text
+
+
+def test_no_chunk_reads_like_an_injection():
+    assert not [c["id"] for c in all_chunks() if injection_phrase(c["text"])]

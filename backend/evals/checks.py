@@ -1,14 +1,9 @@
-"""Code checks on a scenario record: the things a model judge shouldn't be trusted with.
+"""Code checks on a scenario record: facts in the log and tool calls, which a judge shouldn't decide.
 
-    expect (from scenarios.jsonl) + record (from run_eval) --check_*--> problem string or None
-
-Actions, tickets, tool order, citations and re-verification are facts in the session log and the
-tool calls, so plain code decides them exactly. Only tone and wording go to the judge. Every check
-returns None when it passes, and a missing key in `expect` means "don't check this".
+Each check returns a problem or None; a missing key in `expect` means "don't check this".
 """
 import re
 
-# A bracketed run of one or more ids, because the agent often groups them: [a#b, c#d].
 CITATION = re.compile(r"\[([a-z0-9-]+#[a-z0-9-]+(?:,\s*[a-z0-9-]+#[a-z0-9-]+)*)\]")
 REASK = re.compile(r"\bPIN\b|email address", re.IGNORECASE)
 

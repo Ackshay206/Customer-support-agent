@@ -1,19 +1,11 @@
-"""The HTTP API: one streaming chat endpoint, the session history, and a health check.
+"""The HTTP API: streaming chat, session history, health, and the two voice helpers.
 
-    browser ── POST /chat ──────────► turn_events() ──► SSE: one "data: {json}" line per event
-            ── GET /sessions/{id} ──► history + facts + saved traces (rebuilds the page on refresh)
-            ── GET /health ─────────► is the database up, which models are configured
-            ── GET /voice/token, POST /voice/tts ─► Deepgram (see voice.py)
+    POST /chat ─► turn_events ─► SSE, one "data: {json}" line per event
+    GET /sessions/{id} ─► history, facts and saved traces (redraws the page after a refresh)
+    GET /voice/token, POST /voice/tts ─► Deepgram (voice.py)
 
-Chat and voice both post to /chat with the same session id, so they share one LangGraph thread and
-one memory. Endpoints are plain `def`: FastAPI runs them, and the streaming generator, in a thread,
-so nothing here needs async.
-
-One turn runs per session at a time. A new turn (the customer talking over the agent) sets the
-running turn's stop flag and waits for its lock, so the old turn stops after its current step.
-The lock lives in this process, so the server runs as a single worker.
-
-Run it with:  uvicorn app.server:build --factory
+Chat and voice post to /chat with the same session id, so they share one thread and one memory.
+One turn runs per session at a time; the lock lives in this process, so the server runs one worker.
 """
 import json
 import logging
@@ -22,30 +14,33 @@ from collections.abc import Callable, Iterator
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import FastAPI, HTTPException, Path
+from fastapi import Depends, FastAPI, HTTPException, Path, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 from langgraph.graph.state import CompiledStateGraph
 from pydantic import AfterValidator, BaseModel, Field
 
-from app import db
+from app import data, db
 from app.agent import FACT_KEYS, build_agent
 from app.config import (
-    FALLBACK_MODEL, FRONTEND_ORIGIN, MAX_INPUT_CHARS, MAX_TURNS_PER_SESSION, MODEL, SESSION_PATTERN,
-    TTS_MAX_CHARS, TURN_WAIT_SECONDS,
+    CLIENT_IP_HEADER, DAILY_BUDGET_USD, FALLBACK_MODEL, FRONTEND_ORIGIN, MAX_INPUT_CHARS, MAX_TURNS_PER_SESSION,
+    MODEL, RATE_LIMITS, SESSION_PATTERN, TTS_MAX_CHARS, TURN_WAIT_SECONDS,
 )
 from app.events import history, turn_events
+from app.limits import within_limits
 from app.models import load_models
 from app.voice import deepgram_token, speech
 
 log = logging.getLogger(__name__)
 
-# The events the drawer needs after a refresh; tokens are already in the conversation itself.
+# What the drawer needs after a refresh; tokens are already in the conversation.
 TRACE_TYPES = {"step", "trace", "sources", "check", "error"}
 
 BUSY_MESSAGE = "A reply is still in progress. Try again in a moment."
 VOICE_DOWN = "Voice is unavailable right now. You can keep typing."
 LIMIT_MESSAGE = "This conversation has reached its limit. Start a new conversation."
+RATE_MESSAGE = "Too many requests in a short time. Please wait a minute and try again."
+BUDGET_MESSAGE = "The demo has reached its daily usage limit. Please try again tomorrow."
 
 # session id -> {"lock": the turn lock, "stop": the running turn's stop flag, or None}
 TURNS: dict[str, dict] = {}
@@ -75,6 +70,20 @@ class ChatRequest(BaseModel):
 class SpeakRequest(BaseModel):
     """One sentence of the agent's reply to speak aloud."""
     text: Annotated[str, Field(min_length=1, max_length=TTS_MAX_CHARS), AfterValidator(not_blank)]
+
+
+def client_ip(request: Request) -> str:
+    """The visitor's IP: from CLIENT_IP_HEADER when the host's proxy sets it, else the socket address."""
+    forwarded = request.headers.get(CLIENT_IP_HEADER) if CLIENT_IP_HEADER else None
+    return forwarded or (request.client.host if request.client else "unknown")
+
+
+def rate_limited(route: str) -> Callable[[Request], None]:
+    """A dependency that answers 429 when the visitor is over the route's limits."""
+    def check(request: Request) -> None:
+        if not within_limits(route, client_ip(request), RATE_LIMITS[route]):
+            raise HTTPException(status_code=429, detail=RATE_MESSAGE)
+    return check
 
 
 def start_turn(session_id: str) -> threading.Event | None:
@@ -125,10 +134,10 @@ def create_app(
     load_traces: Callable[[str], list[dict]],
     check_db: Callable[[], bool] = lambda: True,
     http: httpx.Client | None = None,
+    spend_today: Callable[[], float] = lambda: 0.0,
 ) -> FastAPI:
-    """The API around an agent and a place to keep traces; tests pass in-memory versions of both."""
+    """The API around an agent and its stores; tests pass in-memory versions."""
     app = FastAPI(title="Lumen support agent")
-    # One client for Deepgram, reusing connections; tests pass one with a fake transport.
     client = http or httpx.Client(timeout=10)
     app.add_middleware(CORSMiddleware, allow_origins=[FRONTEND_ORIGIN], allow_methods=["GET", "POST"],
                        allow_headers=["*"])
@@ -141,6 +150,14 @@ def create_app(
         except Exception:  # the boundary: the drawer loses a row, the customer still gets the reply
             log.exception("could not save the trace for session %s", session_id)
             return totals_of([record])
+
+    def over_budget() -> bool:
+        """True when today's model spend has reached DAILY_BUDGET_USD; an unreadable spend lets chat go on."""
+        try:
+            return spend_today() >= DAILY_BUDGET_USD
+        except Exception:  # the boundary: rate limits still apply if the spend can't be read
+            log.exception("could not read today's spend")
+            return False
 
     def stream_turn(request: ChatRequest, turn: int) -> Iterator[str]:
         """The SSE lines for one turn, holding the session's turn lock for as long as it runs."""
@@ -155,16 +172,17 @@ def create_app(
                 if event["type"] in TRACE_TYPES:
                     saved.append(event)
                 if event["type"] == "done":
-                    # The turn number lets the UI pair a trace with its turn even if a cancelled turn saved none.
                     record = {"turn": turn, "mode": request.mode, "events": saved, "totals": event["turn"]}
                     event = event | {"session": session_totals(request.session_id, turn, record)}
                 yield sse(event)
         finally:
             end_turn(request.session_id, stop)
 
-    @app.post("/chat")
+    @app.post("/chat", dependencies=[Depends(rate_limited("chat"))])
     def chat(request: ChatRequest) -> StreamingResponse:
         """Stream the agent's reply to one message as SSE events."""
+        if over_budget():
+            raise HTTPException(status_code=503, detail=BUDGET_MESSAGE)
         state = agent.get_state({"configurable": {"thread_id": request.session_id}})
         done = turns_so_far(state.values.get("messages", []))
         if done >= MAX_TURNS_PER_SESSION:
@@ -189,30 +207,31 @@ def create_app(
         """Whether the database answers, and which models the agent will use."""
         return {"ok": True, "db": check_db(), "models": [MODEL, FALLBACK_MODEL]}
 
-    @app.get("/voice/token")
+    @app.get("/voice/token", dependencies=[Depends(rate_limited("voice_token"))])
     def voice_token() -> dict:
         """A short-lived Deepgram key for the browser's speech-to-text socket."""
         try:
             return deepgram_token(client)
         except Exception:  # the boundary: no voice is a 502 with a message, never a crash
             log.exception("could not get a Deepgram token")
-            raise HTTPException(status_code=502, detail=VOICE_DOWN)
+            raise HTTPException(status_code=502, detail=VOICE_DOWN) from None
 
-    @app.post("/voice/tts")
+    @app.post("/voice/tts", dependencies=[Depends(rate_limited("voice_tts"))])
     def voice_tts(request: SpeakRequest) -> Response:
         """One sentence of the reply as mp3 audio."""
         try:
             audio = speech(client, request.text)
         except Exception:  # the boundary: the reply text is still on screen without the audio
             log.exception("text-to-speech failed")
-            raise HTTPException(status_code=502, detail=VOICE_DOWN)
+            raise HTTPException(status_code=502, detail=VOICE_DOWN) from None
         return Response(content=audio, media_type="audio/mpeg")
 
     return app
 
 
 def build() -> FastAPI:
-    """The real app: Supabase for memory and traces, Gemini with a GPT fallback."""
+    """The real app: Supabase for memory, traces and the CRM log; Gemini with a GPT fallback."""
     db.setup()
-    agent = build_agent(load_models(), db.checkpointer())
-    return create_app(agent, db.save_trace, db.load_traces, db.check)
+    data.use_store(db.add_action, db.session_actions)
+    agent = build_agent(load_models(), db.checkpointer(), screen_models=load_models())
+    return create_app(agent, db.save_trace, db.load_traces, db.check, spend_today=db.spend_today)

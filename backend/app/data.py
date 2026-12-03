@@ -1,13 +1,10 @@
 """The mock CRM: five customers, their contracts, the plan rules and the per-session action log.
 
-    tools --read--> CUSTOMERS, CONTRACTS
-    tools --write-> LOG[session_id]   (credits, plan changes, tickets)
-
-The log is keyed by session so every reviewer can run every scenario: one reviewer's credit for
-Ava never uses up the next reviewer's. It resets when the server restarts.
+The log is keyed by session so every reviewer can run every scenario: one reviewer's credit for Ava
+never uses up the next reviewer's. It lives in memory for tests and in Postgres on the server.
 """
 
-# Contracts and charges are dated around config.DEMO_TODAY (2026-12-01).
+# Dated around config.DEMO_TODAY (2026-12-01).
 CUSTOMERS: dict[str, dict] = {
     "C-1001": {
         "id": "C-1001", "name": "Ava Patel", "email": "ava@acme.test", "pin": "1111",
@@ -71,28 +68,43 @@ CONTRACTS: dict[str, dict] = {
 }
 
 PLANS = {"free", "pro", "enterprise"}
-# Which plans may receive each action. Enforced by the guard node, not by the tools.
+# Enforced by the guard, not the tools.
 ACTION_RULES: dict[str, set[str]] = {
     "credit": {"pro", "enterprise"},
     "plan_change": {"free", "pro", "enterprise"},
 }
-# Most the agent may credit one customer in a session, in USD per plan.
+# USD the agent may credit one customer in a session.
 CREDIT_LIMITS: dict[str, int] = {"free": 0, "pro": 200, "enterprise": 2000}
-# Hours until a person replies to a ticket, per plan.
 SLA_HOURS: dict[str, int] = {"free": 72, "pro": 24, "enterprise": 4}
-# For tickets opened before the customer is known.
 DEFAULT_SLA_HOURS = 72
 
-# Each kind's first reference number; later ones in the same session count up from it.
 REFERENCE_BASES = {"credit": ("CR", 1042), "plan_change": ("PC", 3001), "ticket": ("T", 2051)}
 
 LOG: dict[str, list[dict]] = {}
 
 
+def memory_add(session_id: str, entry: dict) -> None:
+    """Append an action to the in-memory log."""
+    LOG.setdefault(session_id, []).append(entry)
+
+
+def memory_entries(session_id: str) -> list[dict]:
+    """The session's actions from the in-memory log, oldest first."""
+    return LOG.get(session_id, [])
+
+
+STORE = {"add": memory_add, "entries": memory_entries}
+
+
+def use_store(add, entries) -> None:
+    """Keep the action log elsewhere: add(session_id, entry) saves one, entries(session_id) lists them."""
+    STORE.update(add=add, entries=entries)
+
+
 def normalize_id(customer_id: str) -> str:
     """The customer id in upper case with every space removed, so 'c-1001' and 'c 1001' find C-1001."""
     compact = "".join(customer_id.split()).upper()
-    # Speech to text often drops the hyphen ("C 1001", "C1001"), so it is put back.
+    # Speech to text often drops the hyphen.
     if compact.startswith("C") and compact[1:].isdigit():
         return f"C-{compact[1:]}"
     return compact
@@ -101,7 +113,6 @@ def normalize_id(customer_id: str) -> str:
 def find_customer(email: str, pin: str) -> dict | None:
     """The customer whose email (any case, spaces around it) and PIN (spaces anywhere) match, or None."""
     email = email.strip().lower()
-    # Speech to text may write a spoken PIN as "11 11".
     pin = "".join(pin.split())
     for customer in CUSTOMERS.values():
         if customer["email"] == email and customer["pin"] == pin:
@@ -111,17 +122,16 @@ def find_customer(email: str, pin: str) -> dict | None:
 
 def record(session_id: str, kind: str, details: dict) -> str:
     """Log an action for the session and return its reference, e.g. CR-1042."""
-    entries = LOG.setdefault(session_id, [])
-    earlier = sum(1 for entry in entries if entry["kind"] == kind)
+    earlier = sum(1 for entry in session_log(session_id) if entry["kind"] == kind)
     prefix, base = REFERENCE_BASES[kind]
     reference = f"{prefix}-{base + earlier}"
-    entries.append({"kind": kind, "reference": reference, **details})
+    STORE["add"](session_id, {"kind": kind, "reference": reference, **details})
     return reference
 
 
 def session_log(session_id: str) -> list[dict]:
     """Every action logged for the session, oldest first."""
-    return LOG.get(session_id, [])
+    return STORE["entries"](session_id)
 
 
 def actions_for(session_id: str, kind: str, customer_id: str) -> list[dict]:
@@ -131,5 +141,6 @@ def actions_for(session_id: str, kind: str, customer_id: str) -> list[dict]:
 
 
 def reset() -> None:
-    """Forget every session's log."""
+    """Forget every session's log and go back to the in-memory store."""
     LOG.clear()
+    use_store(memory_add, memory_entries)

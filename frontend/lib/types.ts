@@ -49,6 +49,7 @@ export type Trace = LlmTrace | ToolTrace;
 export type TurnEvent =
   | ({ type: "step" } & Step)
   | { type: "token"; text: string }
+  | { type: "replace"; text: string }
   | { type: "sources"; items: Source[] }
   | Trace
   | ({ type: "facts" } & Facts)
@@ -67,7 +68,7 @@ export type Turn = {
   totals?: Totals;
   error?: string;
   failed: boolean;
-  // Voice turns only: ms from the end of the customer's speech to the first token and first audio.
+  // Voice turns only: ms from the end of speech to the first token and first audio.
   voice?: { toFirstToken?: number; toFirstAudio?: number };
 };
 

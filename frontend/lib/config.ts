@@ -31,6 +31,5 @@ export const STT_OPTIONS = {
 export const MIC_CHUNK_MS = 250;
 // The target the drawer compares each voice turn against (SPEC §8.6).
 export const FIRST_AUDIO_TARGET_MS = 2000;
-// Deepgram pay-as-you-go prices for the drawer's voice estimate, from deepgram.com/pricing (2026-12-02):
-// Nova-3 monolingual streaming $0.0048/min (promo; was $0.0077), Aura-2 $0.030 per 1,000 characters.
+// Deepgram pay-as-you-go prices, deepgram.com/pricing (2026-12-02).
 export const VOICE_PRICES = { sttPerMinute: 0.0048, ttsPer1kChars: 0.03 };

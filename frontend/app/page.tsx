@@ -43,7 +43,7 @@ export default function Home() {
   }, []);
 
   async function send(text: string, mode: Mode = "chat") {
-    // A typed message waits for the reply; a spoken one may follow a barge-in, which already stopped it.
+    // A spoken message may follow a barge-in, which already stopped the running turn.
     if (!state.sessionId || (mode === "chat" && state.busy)) return;
     const controller = new AbortController();
     running.current = controller;
@@ -54,6 +54,7 @@ export default function Home() {
       await streamTurn(request, (event) => {
         dispatch(event);
         if (mode === "voice" && event.type === "token") voice.feed(event.text);
+        if (mode === "voice" && event.type === "replace") voice.replace(event.text);
       }, controller.signal);
     } catch {
       if (!controller.signal.aborted) dispatch({ type: "error", kind: "network", message: OFFLINE, recoverable: true });

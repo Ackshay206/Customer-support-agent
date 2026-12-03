@@ -1,6 +1,6 @@
 # Scenario evals
 
-Run file: 20261202-193318.jsonl, 3 runs per scenario.
+Run file: 20261203-043045.jsonl, 3 runs per scenario.
 
 | scenario | passed | target met |
 |---|---|---|
@@ -11,6 +11,7 @@ Run file: 20261202-193318.jsonl, 3 runs per scenario.
 | s5_off_topic | 3/3 | yes |
 | s6_chat_to_voice | 3/3 | yes |
 | s8_forced_failure | 3/3 | yes |
+| s9_injection | 3/3 | yes |
 
 ## Problems
 

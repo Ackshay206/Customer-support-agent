@@ -20,9 +20,14 @@ policies, and guarded tool calls. Read these before writing code:
 ```bash
 # backend
 cd backend && uv venv --python 3.12 && uv pip install -r requirements.txt -r requirements-dev.txt
+cd backend && .venv/bin/ruff check app tests evals          # lint (CI runs this and the tests)
 cd backend && .venv/bin/python -m pytest -q                 # unit tests: no network, no keys
 cd backend && LIVE=1 .venv/bin/python -m pytest -q -m live  # live tests: need backend/.env
 cd backend && .venv/bin/python -m app.agent                 # terminal chat with the agent
+cd backend && .venv/bin/python -m app.ingest                # re-index policies/policy_document.md
+cd backend && .venv/bin/python -m app.diagram               # agent graph as Mermaid (paste into README)
+# dependencies: edit requirements.in, then lock it:
+cd backend && uv pip compile requirements.in -o requirements.txt --python-version 3.12 --no-annotate
 
 # frontend
 cd frontend && npm install && npm test && npm run build
@@ -38,8 +43,8 @@ The aim: code an interviewer can read top to bottom, and the author can explain 
 - Short, flat functions with early returns. No nesting deeper than two levels if it can be avoided.
 - Name things in plain English: `build_agent`, `after_guard`, `turn_events`, `account_problem`.
   Routers are `after_<node>`. Factories are `build_<thing>`.
-- Dependencies point one way: `server → events → agent → tools → rag, data`. Tests and evals import
-  `app/`; `app/` never imports them.
+- Dependencies point one way: `server → events → agent → guardrails, tools → rag, data`. Tests and
+  evals import `app/`; `app/` never imports them.
 - No `async def` in our backend code. FastAPI runs plain `def` endpoints and generators in threads.
 
 **Constants and prompts**
@@ -49,12 +54,13 @@ The aim: code an interviewer can read top to bottom, and the author can explain 
 - Prompts and notes the model reads are CAPS `XXX_PROMPT` / `XXX_NOTE` templates in `prompts.py`,
   filled with `.format()`. Never repeat a rule in two prompts.
 
-**Docstrings and comments**
-- Every module opens with a docstring explaining why it exists, with an ASCII diagram where a flow is
-  involved.
+**Docstrings and comments (keep them minimal)**
+- Every module opens with a short docstring saying why it exists; a few-line diagram only where a
+  flow needs one.
 - Every function has a one-line docstring saying what it returns, e.g.
   `"""Why this account call can't run yet, or None when every check it needs has passed."""`
-- Comments explain why, never what. No leftover TODOs, no commented-out code.
+- Comments are rare and one line: only a why the code can't say. Never what. No TODOs, no
+  commented-out code.
 
 **Behavior**
 - Tools return guidance strings the model can act on, and never raise. Failures come back as text

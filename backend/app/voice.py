@@ -1,15 +1,8 @@
-"""Voice: the backend's two small jobs for Deepgram. The audio itself never passes through here.
+"""Voice: a short-lived Deepgram key for the browser, and text-to-speech. Audio never passes through here.
 
-    browser ── GET /voice/token ──► deepgram_token() ──► POST /v1/auth/grant ──► a 60-second key
-    browser ── wss://api.deepgram.com/v1/listen, with that key ──► live transcripts (no backend hop)
-    browser ── POST /voice/tts {sentence} ──► speech() ──► POST /v1/speak ──► mp3 for that sentence
-
-A voice turn is an ordinary chat turn: the final transcript goes to POST /chat with mode "voice",
-so voice and chat share one agent and one memory. Replies are spoken a sentence at a time, so each
-clip is small enough to return whole; streaming the bytes would save little and add failure modes.
-
-Endpoints checked against Deepgram's API on 2026-12-02: /v1/auth/grant (needs a key with the
-Member role or higher), /v1/speak, and /v1/listen with the ["bearer", token] WebSocket subprotocol.
+    browser ─ GET /voice/token ─► deepgram_token ─► /v1/auth/grant ─► 60-second key
+    browser ─ wss /v1/listen with that key ─► live transcripts, straight from Deepgram
+    browser ─ POST /voice/tts ─► speech ─► /v1/speak ─► mp3 for one sentence
 """
 import os
 

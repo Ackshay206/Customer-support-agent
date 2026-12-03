@@ -1,6 +1,6 @@
 // Small display helpers: citations in reply text, and numbers for the drawer.
 
-// The agent cites [billing#double-charges], and often groups them: [a#b, c#d].
+// The agent cites [billing#2], and often groups them: [billing#2, pro-plan#1].
 const CITATION = /\[([a-z0-9-]+#[a-z0-9-]+(?:,\s*[a-z0-9-]+#[a-z0-9-]+)*)\]/g;
 
 // The reply text split into plain strings and cited passage ids, so ids can render as chips.

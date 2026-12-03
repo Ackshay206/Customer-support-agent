@@ -34,6 +34,8 @@ export function applyEvent(turn: Turn, event: TurnEvent): Turn {
   switch (event.type) {
     case "token":
       return { ...turn, reply: turn.reply + event.text };
+    case "replace":
+      return { ...turn, reply: event.text };
     case "step": {
       const { type, ...step } = event;
       const known = turn.steps.some((s) => s.id === step.id);
@@ -88,7 +90,7 @@ export function reduceEvent(state: ChatState, action: Action): ChatState {
     case "send":
       return { ...state, busy: true, turns: [...state.turns, newTurn(state.turns.length + 1, action.text, action.mode)] };
     case "end":
-      // After a barge-in the interrupted turn ends after its replacement started; only the newest clears busy.
+      // After a barge-in the interrupted turn ends last; only the newest turn clears busy.
       return action.turn === state.turns.length ? { ...state, busy: false } : state;
     case "voiceTiming":
       return updateLast(state, (turn) => ({ ...turn, voice: { ...turn.voice, ...action.timing } }));
