@@ -1,5 +1,6 @@
 """Tests for the mock CRM tools: loose input, logging, argument checks and forced failures."""
 import pytest
+from langgraph.types import Command
 
 from app import data, tools
 
@@ -12,9 +13,10 @@ def fresh_log():
 
 
 def run(tool, args, **configurable):
-    """Invoke a tool the way the graph does and return its ToolMessage."""
+    """Invoke a tool the way the graph does and return its ToolMessage, from a Command or not."""
     call = {"type": "tool_call", "id": "c1", "name": tool.name, "args": args}
-    return tool.invoke(call, config={"configurable": {"thread_id": "s1", **configurable}})
+    result = tool.invoke(call, config={"configurable": {"thread_id": "s1", **configurable}})
+    return result.update["messages"][0] if isinstance(result, Command) else result
 
 
 def credit(customer_id="C-1001", amount=49.0, **configurable):
@@ -209,3 +211,9 @@ def test_the_action_log_can_live_in_another_store():
     assert data.record("s1", "ticket", {"customer_id": None, "reason": "x"}) == "T-2051"
     assert data.record("s1", "ticket", {"customer_id": None, "reason": "y"}) == "T-2052"
     assert [sid for sid, _ in saved] == ["s1", "s1"] and data.LOG == {}
+
+
+def test_fact_tools_write_their_facts_into_the_state():
+    call = {"type": "tool_call", "id": "c1", "name": "verify_identity", "args": {"email": "ava@acme.test", "pin": "1111"}}
+    update = tools.verify_identity.invoke(call, config={"configurable": {"thread_id": "s1"}}).update
+    assert update["customer_id"] == "C-1001" and update["tier"] is None and update["contract_status"] is None

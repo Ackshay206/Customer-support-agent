@@ -65,16 +65,19 @@ The same `session_id` means the same LangGraph thread, so it has the same memory
 ### 3.1 State
 
 ```python
-class SupportState(MessagesState):
-    """The conversation plus what the tools have established about the customer.
+def latest(old, new):
+    """The newer value; two tools in one step may both write a fact, and the later call wins."""
+    return new
 
-    Only `remember` writes these facts, and it copies them from tool results. The model never
-    writes them, so the guard can trust them.
-    """
-    customer_id: str | None
-    tier: str | None              # "free" | "pro" | "enterprise"
-    contract_status: str | None   # "active" | "expired" | "disputed"
+
+class SupportState(MessagesState):
+    """The conversation plus the facts the tools established; only the tools write them."""
+    customer_id: Annotated[str | None, latest]
+    tier: Annotated[str | None, latest]              # "free" | "pro" | "enterprise"
+    contract_status: Annotated[str | None, latest]   # "active" | "expired" | "disputed"
 ```
+
+The model never writes these facts, so the guard can trust them (§3.4).
 
 The checkpointer saves the state, so a customer verified in chat is still verified when they switch
 to voice or refresh the page. The facts are also shown in the drawer.
@@ -84,7 +87,7 @@ to voice or refresh the page. The facts are also shown in the drawer.
 ```
  START ─► screen ─┬─ injection ─► END (BLOCKED_MESSAGE)
                   └─► assistant ─┬─ no tool calls ─► review ─► END
-                        ▲        ├─ other tools ───────────► tools ─► remember ─┐
+                        ▲        ├─ other tools ───────────► tools ───────┐
                         │        └─ identity or account tool ─► guard ─┬─ ok ─► tools
                         │                                              └─ refused ─┐
                         └──────────────────────────────────────────────────────────┘
@@ -97,7 +100,6 @@ to voice or refresh the page. The facts are also shown in the drawer.
 | `assistant` | The model reads the conversation, the session facts and the mode rules, then answers or calls tools. | yes |
 | `guard` | Code. It checks every call to an account tool (`get_subscription`, `get_contract_status`, `apply_action`) against the state before anything runs. | no |
 | `tools` | The prebuilt `ToolNode`. Our tools never raise, and `ToolNode`'s own error handling is a second safety net. | only inside `search_policy` (§4) |
-| `remember` | Code. It copies facts from the tool results it just got into the state. | no |
 
 This is the autonomous loop: the model picks the next step from the last result and keeps going until
 it can answer. Code does two jobs the model shouldn't: deciding whether an action is allowed, and
@@ -135,12 +137,10 @@ def build_agent(models, checkpointer=None):
     builder.add_node("assistant", assistant)
     builder.add_node("guard", guard)
     builder.add_node("tools", ToolNode(TOOLS))
-    builder.add_node("remember", remember)
     builder.add_edge(START, "assistant")
     builder.add_conditional_edges("assistant", after_assistant, ["guard", "tools", END])
     builder.add_conditional_edges("guard", after_guard, ["tools", "assistant"])
-    builder.add_edge("tools", "remember")
-    builder.add_edge("remember", "assistant")
+    builder.add_edge("tools", "assistant")
     return builder.compile(checkpointer=checkpointer)
 ```
 
@@ -202,26 +202,21 @@ step would mix the two customers' facts. A message with more than one `apply_act
 same way, so two credits in one step can't each slip under the limit. These cost one extra round now
 and then. The prompt asks for one step at a time, so it's rare.
 
-### 3.4 Remember
+### 3.4 Facts written by the tools
+
+The three tools that establish facts return a LangGraph `Command`, which adds their `ToolMessage` and
+writes the facts to the state in the same step (the call id comes from `InjectedToolCallId`):
 
 ```python
-FACT_KEYS = {"customer_id", "tier", "contract_status"}
-
-
-def remember(state: SupportState) -> dict:
-    """Copy facts from the tool results just added into the state, where the guard reads them."""
-    facts = {}
-    for message in reversed(state["messages"]):
-        if not isinstance(message, ToolMessage):
-            break
-        facts.update({k: v for k, v in (message.artifact or {}).items() if k in FACT_KEYS})
-    return facts
+def reply(call_id, name, content, artifact=None, facts=None) -> Command:
+    message = ToolMessage(content=content, artifact=artifact or {}, tool_call_id=call_id, name=name)
+    return Command(update={"messages": [message], **(facts or {})})
 ```
 
-The tools use `response_format="content_and_artifact"`. The content is the text the model reads,
-and the artifact is a small dict for code. A successful `verify_identity` returns
-`{"customer_id": ..., "tier": None, "contract_status": None}`, so switching accounts clears the old
-facts.
+A successful `verify_identity` writes `{"customer_id": ..., "tier": None, "contract_status": None}`, so
+switching accounts clears the old facts; `get_subscription` writes `tier` and `get_contract_status`
+writes `contract_status`. The other tools return `(content, artifact)` and write no facts. Because the
+facts arrive with the tool results, a turn cut off right after the tools still keeps them.
 
 ### 3.5 The prompt
 
@@ -356,7 +351,7 @@ search_policy(query, tier="all")
   customer you couldn't confirm it, and escalate so a person can answer. Don't answer from general
   knowledge."
 - **The artifact** is `{"sources": [{id, doc, section, score}]}`. The UI turns it into source chips.
-  `remember` ignores it.
+  It writes no facts.
 - **Grade model:** `Grade(BaseModel)` with `verdict: Literal["answers", "partial", "none"]` and
   `reason: str`.
 
@@ -439,7 +434,7 @@ yields dicts, so it can be tested without a server. The rest of the backend does
 | `sources` | `items: [{id, doc, section, score}]` | The `search_policy` artifact |
 | `trace` | `kind: "llm"`: `label`, `model`, `prompt`, `output`, `input_tokens`, `output_tokens`, `ms`, `cost`. `kind: "tool"`: `name`, `args`, `result`, `ms`, `status`. | LLM traces are written by the node that made the call (it knows the exact prompt and timing). Tool traces are built in `events.py`. |
 | `replace` | `text` | The `review` update, when it withheld the reply: the UI swaps the turn's text and voice speaks the replacement |
-| `facts` | `customer_id`, `tier`, `contract_status` | The `remember` update |
+| `facts` | `customer_id`, `tier`, `contract_status` | The facts the tools wrote, from the `tools` update |
 | `check` | `cited`, `valid`, `verified` | The citation check after the answer (§4.4) |
 | `done` | `turn: {ms, input_tokens, output_tokens, cost}`, `session: {...}` | End of the turn |
 | `error` | `message`, `kind`, `recoverable` | §7 |
@@ -663,7 +658,7 @@ Customer-support-agent/
       guardrails.py injection screen, reply review
       limits.py     per-visitor rate limits
       tools.py      the six @tool functions + TOOLS
-      agent.py      SupportState, guard, remember, routers, build_agent
+      agent.py      SupportState, screen, guard, review, routers, build_agent
       events.py     turn_events(): graph stream → UI events
       server.py     FastAPI routes, thin
     policies/       policy_document.md, every policy in one file
@@ -702,7 +697,7 @@ A `FakeModel` in `tests/fakes.py` replays scripted `AIMessage`s, tool calls incl
 |---|---|
 | `test_tools.py` | Each tool for each mock customer. A forced failure returns the guidance string and `failed`. |
 | `test_guard.py` | A table of cases: not verified, another customer's ID, plan or contract not checked, expired, disputed, credit on Free, over the limit, allowed, read tools for another customer, mixed message → all calls answered |
-| `test_remember.py` | Facts copied; account switch clears them; unknown artifact keys ignored |
+| `test_tools.py` (facts) | The fact tools write customer, plan and contract to the state; verifying another account clears them |
 | `test_rag.py` | Below `MIN_SCORE` → `GAP_NOTE` without calling the grader; each grader verdict; tier filter |
 | `test_agent.py` | The scripted credit flow reaches `apply_action`; primary model fails → fallback answers; a per-day quota error → fallback with no retry; both fail → `FALLBACK_MESSAGE` and a clean end; recursion limit → ticket; dangling calls repaired |
 | `test_events.py` | Event order for a scripted turn; tokens only from the assistant; a step's `ms` is set; a refused step is marked refused |
