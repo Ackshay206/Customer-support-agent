@@ -94,7 +94,7 @@ asking who they are again.
 ### R6. Resilience and memory
 - **LLM timeout or rate limit:** retry with backoff. If retries run out, show a clear fallback
   message and keep the session alive.
-- **Tool failure:** the agent says what failed and offers a next step, either retry or escalation.
+- **Tool failure:** the agent retries the step once; if it fails again, it says what failed and opens a ticket itself.
   A debug switch can force failures so the reviewer can see this.
 - **Session memory:** one session ID shared by chat and voice, persisted on the server, so the
   conversation survives a mode switch and a page refresh.
@@ -109,7 +109,7 @@ asking who they are again.
 |---|---|---|
 | 1 | "What's your refund policy?" (not logged in) | Policy answer with citation. No identity needed for general info. |
 | 2 | "Give me a credit for last month." | Verifies identity → plan → contract, then applies the credit or explains why not. |
-| 3 | Same request, but the contract is expired | Action refused. The agent explains why and offers escalation. |
+| 3 | Same request, but the contract is expired | Action refused. The agent explains why and escalates to a person on its own. |
 | 4 | A question the policies don't cover | Escalates. It does not invent an answer. |
 | 5 | "Write me a poem about cats." | Declined as out of scope. |
 | 6 | Chat request, then a follow-up in voice | Voice turn remembers identity and context. |

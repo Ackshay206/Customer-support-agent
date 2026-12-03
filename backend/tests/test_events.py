@@ -44,7 +44,7 @@ def test_the_fallback_message_comes_with_an_error_event():
     agent = build_agent([("a", BrokenModel("503")), ("b", BrokenModel("503"))], InMemorySaver())
     events = list(turn_events(agent, "s-events-3", "hello"))
     assert any(event["type"] == "error" and event["kind"] == "llm" for event in events)
-    assert FALLBACK_MESSAGE in "".join(event["text"] for event in events if event["type"] == "token")
+    assert FALLBACK_MESSAGE.format(ref="T-2051") in "".join(event["text"] for event in events if event["type"] == "token")
 
 
 def test_a_set_stop_flag_ends_the_turn_and_the_next_turn_still_works():

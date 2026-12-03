@@ -160,12 +160,12 @@ def account_problem(state: SupportState, call: dict) -> str | None:
     if state.get("tier") is None or state.get("contract_status") is None:
         return "Refused: check the plan and the contract first (get_subscription, get_contract_status)."
     if state["contract_status"] != "active":
-        return f"Refused: the contract is {state['contract_status']}. Explain this and offer escalate_to_human."
+        return f"Refused: the contract is {state['contract_status']}. Explain this and escalate so a person can review it."
     if state["tier"] not in ACTION_RULES[args["action"]]:
         return f"Refused: {args['action']} is not available on the {state['tier']} plan."
     if args["action"] == "credit" and args["amount"] > CREDIT_LIMITS[state["tier"]]:
         return (f"Refused: credits over ${CREDIT_LIMITS[state['tier']]} need a person's approval. "
-                "Offer escalate_to_human.")
+                "Escalate it for approval.")
     return None
 ```
 
@@ -226,13 +226,18 @@ facts.
 - **`SUPPORT_PROMPT`**:
   - Answer Lumen policy, plan and billing questions only from `search_policy` results, and cite the
     passage IDs, e.g. `[billing#double-charges]`.
-  - If the search says it couldn't confirm an answer, say so and offer `escalate_to_human`. Never
+  - If the search says it couldn't confirm an answer, say so and escalate. Never
     answer from general knowledge.
   - General policy questions don't need identity.
   - To act on an account: `verify_identity` → `get_subscription` and `get_contract_status` →
     `search_policy` for the rule → `apply_action` on its own.
-  - When a check or the guard refuses, explain why in plain words and offer escalation.
-  - When a service is down, name the step that failed and offer to retry or escalate.
+  - **Escalate on its own, without asking first** (the course's rule in W05b/W10b): call
+    `escalate_to_human` when the customer asks for a person or is upset, or when the tools can't resolve
+    the request (the policies don't cover it, a person must review or approve it, a service keeps
+    failing). Then give the ticket number. Never escalate instead of something it can do itself: a
+    duplicate charge gets a credit after verification.
+  - When the guard refuses, explain why; escalate if a person must review or approve it.
+  - When a service doesn't respond, retry the step once before escalating.
   - Politely decline anything that isn't about Lumen.
   - Keep going until the request is done, calling the next tool after each result, and never end the
     turn just to say what comes next. An earlier "say 'Let me check your account.' before a lookup"
@@ -316,7 +321,7 @@ search_policy(query, tier="all")
   than OpenAI's, for example. Its value and the eval that chose it are in a comment in `config.py`.
 - **`GAP_NOTE`** (W05b.2) reports what the search can know: "The policy search found nothing that
   answers this. That means the search came up empty, not that the policy is silent. Tell the
-  customer you couldn't confirm it and offer escalate_to_human. Don't answer from general
+  customer you couldn't confirm it, and escalate so a person can answer. Don't answer from general
   knowledge."
 - **The artifact** is `{"sources": [{id, doc, section, score}]}`. The UI turns it into source chips.
   `remember` ignores it.
@@ -370,7 +375,7 @@ at `DEMO_TODAY = date(2026, 12, 1)`, so every scenario has exactly one correct o
 |---|---|---|---|---|---|
 | C-1001 | Ava Patel | ava@acme.test / 1111 | Pro | active | Double charge this month: scenario 2 succeeds |
 | C-1002 | Ben Ortiz | ben@orbit.test / 2222 | Enterprise | active | Higher credit limit, enterprise docs |
-| C-1003 | Chen Li | chen@lumenfans.test / 3333 | Pro | expired | Scenario 3: refused, offered escalation |
+| C-1003 | Chen Li | chen@lumenfans.test / 3333 | Pro | expired | Scenario 3: refused, escalated to a person |
 | C-1004 | Dana Kim | dana@kite.test / 4444 | Enterprise | disputed | Refused for a different reason |
 | C-1005 | Eli Brooks | eli@solo.test / 5555 | Free | active | No credits on Free; plan change allowed |
 
@@ -451,9 +456,9 @@ the drawer survives a refresh like the conversation does.
 | Model timeout (`LLM_TIMEOUT = 20` s) | No retry: `call_model()` moves to the fallback at once. Three 20 s attempts would keep a voice user waiting a minute. | A reply from GPT after one timeout. The drawer shows the timeout. |
 | Gemini daily quota used up | `call_model()` moves to the fallback right away. A per-day limit won't clear by waiting, so retrying only adds delay. | A normal reply from GPT. The drawer shows "Gemini daily quota reached → gpt-4.1-mini". |
 | Primary model still failing | `call_model()` moves to the fallback model (another provider) | A normal reply. The drawer shows which model answered and why. |
-| Both models failing | `call_model()` returns `None`, and the assistant node replies with `FALLBACK_MESSAGE` as an `AIMessage`, so the graph ends cleanly and the session stays usable | "I'm having trouble reaching my systems right now. Your conversation is saved; try again in a moment, or I can open a ticket." plus an `error` event |
+| Both models failing | `call_model()` returns `None`. No model can escalate, so the assistant node opens a ticket itself and replies with `FALLBACK_MESSAGE` (with the ticket number) as an `AIMessage`; the graph ends cleanly and the session stays usable | "I'm having trouble reaching my systems right now, so I've opened a ticket (T-2051) and someone from the team will follow up…" plus an `error` event |
 | Gemini down, so embeddings fail too | GPT takes over the conversation, but `search_policy` can't embed the query. It returns "The policy search is unavailable right now; offer to escalate." It never guesses. | The agent handles identity and account steps as usual, and offers a ticket for policy questions. |
-| A tool fails | It returns a guidance string ("The billing system didn't respond. Tell the customer which step failed and offer to retry or escalate.") | The step turns red, and the agent explains and offers a next step |
+| A tool fails | It returns a guidance string ("The billing system didn't respond. Try this step once more; if it fails again, tell the customer which step failed and escalate.") | The step turns red, and the agent explains and offers a next step |
 | Stuck loop | Recursion limit → `STUCK_MESSAGE` + ticket (§3.6) | An apology and a ticket number |
 | Server error mid-turn | `turn_events()` catches it at the boundary, logs it and sends an `error` event | "Something went wrong on our side." The session continues. |
 

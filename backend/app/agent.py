@@ -117,7 +117,7 @@ def account_problem(state: SupportState, call: dict, session_id: str) -> str | N
     if state.get("tier") is None or state.get("contract_status") is None:
         return "Refused: check the plan and the contract first (get_subscription, get_contract_status)."
     if state["contract_status"] != "active":
-        return f"Refused: the contract is {state['contract_status']}. Explain this and offer escalate_to_human."
+        return f"Refused: the contract is {state['contract_status']}. Explain this and escalate so a person can review it."
     if state["tier"] not in data.ACTION_RULES.get(args.get("action"), set()):
         return f"Refused: {args.get('action')} is not available on the {state['tier']} plan."
     if args.get("action") == "credit":
@@ -201,6 +201,14 @@ def after_guard(state: SupportState) -> str:
     return "assistant" if isinstance(state["messages"][-1], ToolMessage) else "tools"
 
 
+def fallback_reply(state: SupportState, config: RunnableConfig) -> AIMessage:
+    """The reply when no model answered, after opening a ticket for it: no model is there to escalate."""
+    details = {"customer_id": state.get("customer_id"), "reason": "the assistant's models were unavailable"}
+    reference = data.record(session_of(config), "ticket", details)
+    # The marker lets the event stream tell this reply from one a model wrote.
+    return AIMessage(content=FALLBACK_MESSAGE.format(ref=reference), response_metadata={"fallback": True})
+
+
 def build_agent(
     models: list[tuple[str, BaseChatModel]], checkpointer: BaseCheckpointSaver | None = None
 ) -> CompiledStateGraph:
@@ -208,10 +216,10 @@ def build_agent(
     bound = [(name, model.bind_tools(TOOLS)) for name, model in models]
 
     def assistant(state: SupportState, config: RunnableConfig) -> dict:
-        """The model's next message: an answer, tool calls, or FALLBACK_MESSAGE when no model replied."""
+        """The model's next message: an answer, tool calls, or the fallback reply when no model replied."""
         messages = [SystemMessage(content=system_prompt(state, config))] + state["messages"]
         reply = call_model(bound, messages, "assistant", config)
-        return {"messages": [reply or AIMessage(content=FALLBACK_MESSAGE)]}
+        return {"messages": [reply or fallback_reply(state, config)]}
 
     builder = StateGraph(SupportState)
     builder.add_node("assistant", assistant)

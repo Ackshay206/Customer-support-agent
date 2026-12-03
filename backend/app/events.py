@@ -23,7 +23,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from app.agent import FACT_KEYS, finish_stuck_turn, human, repair_dangling_calls, turn_config
 from app.config import TOOL_LABELS
-from app.prompts import CANCELLED_NOTE, FALLBACK_MESSAGE, NOT_RUN_NOTE
+from app.prompts import CANCELLED_NOTE, NOT_RUN_NOTE
 from app.util import text_of
 
 log = logging.getLogger(__name__)
@@ -93,8 +93,8 @@ def assistant_events(message: AIMessage, turn: dict) -> list[dict]:
         turn["calls"][call["id"]] = {"name": call["name"], "args": call["args"], "started": time.monotonic()}
         events.append({"type": "step", "id": call["id"], "kind": "tool", "label": label_for(call),
                        "status": "running"})
-    if text_of(message) == FALLBACK_MESSAGE:
-        events.append({"type": "error", "kind": "llm", "message": FALLBACK_MESSAGE, "recoverable": True})
+    if message.response_metadata.get("fallback"):
+        events.append({"type": "error", "kind": "llm", "message": text_of(message), "recoverable": True})
     return events
 
 

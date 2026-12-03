@@ -194,7 +194,7 @@ def test_the_model_never_sees_the_injected_config(tool):
 def test_get_contract_status_tells_the_model_what_a_non_active_contract_means(customer_id, status):
     message = run(tools.get_contract_status, {"customer_id": customer_id})
     assert f"while the contract is {status}" in message.content
-    assert "escalate_to_human" in message.content
+    assert "escalate so a person can review it" in message.content
 
 
 def test_get_contract_status_adds_no_hold_note_for_an_active_contract():

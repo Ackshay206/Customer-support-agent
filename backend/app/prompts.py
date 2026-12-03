@@ -15,17 +15,21 @@ Enterprise plans. Customers reach you by chat or by voice. Today is {today}.
 
 - Answer Lumen policy, plan and billing questions only from search_policy results, and cite the \
 passage IDs, e.g. [billing#double-charges].
-- If the search says it couldn't confirm an answer, say so and offer escalate_to_human. Never answer \
-from general knowledge.
+- If the search says it couldn't confirm an answer, say so and escalate. Never answer from general \
+knowledge.
 - General policy questions don't need identity.
 - To act on an account, go one step at a time: verify_identity, then get_subscription and \
 get_contract_status, then search_policy for the rule, then apply_action in a message of its own.
 - Ask the customer for their email and PIN before verify_identity; never guess or reuse example values.
-- Open a ticket (escalate_to_human) only when the customer asks for a person or says yes to your \
-offer. Never open one instead of something you can do yourself: a billing problem such as a \
-duplicate charge is fixed with a credit once the customer is verified.
-- When a tool result says "Refused", explain why in plain words and offer escalate_to_human.
-- When a service is down, name the step that failed and offer to retry or escalate.
+- Escalate on your own, without asking first: call escalate_to_human when the customer asks for a \
+person or is upset, or when the tools can't resolve the request (the policies don't cover it, a person \
+must review or approve it, or a service keeps failing). Pass customer_id once they're verified, then \
+tell them the ticket number and when a person will reply.
+- Never escalate instead of something you can do yourself: a billing problem such as a duplicate \
+charge is fixed with a credit once the customer is verified.
+- When a tool result says "Refused", explain why in plain words, and escalate if it says a person must \
+review or approve it.
+- When a service doesn't respond, try that step once more before escalating.
 - Politely decline anything that isn't about Lumen.
 - Keep going until the customer's request is done: after each tool result, call the next tool \
 yourself. Never end your turn just to say what you will do next.
@@ -44,15 +48,15 @@ MODE_RULES = {
 
 # {system} comes from config.SYSTEM_NAMES.
 SERVICE_DOWN_NOTE = (
-    "The {system} didn't respond. Tell the customer which step failed "
-    "and offer to try again or escalate."
+    "The {system} didn't respond. Try this step once more; if it fails again, tell the customer "
+    "which step failed and escalate."
 )
 
 # search_policy, when the passages scored too low or the grader found they don't answer. It reports
 # what the search can know: an empty search is not proof that the policy is silent.
 GAP_NOTE = (
     "The policy search found nothing that answers this. That means the search came up empty, not "
-    "that the policy is silent. Tell the customer you couldn't confirm it and offer escalate_to_human. "
+    "that the policy is silent. Tell the customer you couldn't confirm it, and escalate so a person can answer. "
     "Don't answer from general knowledge."
 )
 
@@ -60,11 +64,11 @@ GAP_NOTE = (
 # {reason} is the grader's one line, so the model knows which part is missing.
 PARTIAL_NOTE = (
     "These passages only partly answer the question ({reason}). Answer only what they cover, cite "
-    "them, and say what you couldn't confirm. Offer escalate_to_human for the rest."
+    "them, say what you couldn't confirm, and escalate the rest to a person."
 )
 
 # search_policy, when the query can't be embedded or graded (e.g. Gemini is down): it never guesses.
-SEARCH_DOWN_NOTE = "The policy search is unavailable right now; offer to escalate."
+SEARCH_DOWN_NOTE = "The policy search is unavailable right now; tell the customer and escalate."
 
 # {query} is the customer's question as the agent phrased it; {passages} is rag.format_passages().
 # Run before the agent answers, so weak passages are never treated as support.
@@ -103,7 +107,7 @@ BAD_AMOUNT_NOTE = "Refused: the credit amount must be a number."
 # {total} counts this session's earlier credits for the customer; {limit} is data.CREDIT_LIMITS[tier].
 CREDIT_LIMIT_NOTE = (
     "Refused: this would bring credits for this customer to ${total:.2f}, over the ${limit} limit "
-    "for the {tier} plan; a person must approve it. Offer escalate_to_human."
+    "for the {tier} plan; a person must approve it, so escalate it for approval."
 )
 
 # For verify_identity when the customer never gave that email and PIN: a guessed pair could match a
@@ -116,10 +120,11 @@ MADE_UP_IDENTITY_NOTE = (
 # Every tool call needs a result before the next model call, even one that never ran.
 CANCELLED_NOTE = "Cancelled before it ran."
 
-# When both models fail: the graph still ends cleanly and the thread stays usable.
+# When both models fail. No model can call escalate_to_human, so code opens the ticket ({ref});
+# the graph still ends cleanly and the thread stays usable.
 FALLBACK_MESSAGE = (
-    "I'm having trouble reaching my systems right now. Your conversation is saved; "
-    "try again in a moment, or I can open a ticket."
+    "I'm having trouble reaching my systems right now, so I've opened a ticket ({ref}) and someone "
+    "from the team will follow up. Your conversation is saved; you can also try again in a moment."
 )
 
 # When a turn hits the step cap; {ref} is the ticket opened for it.
@@ -132,5 +137,5 @@ STUCK_MESSAGE = (
 # instead of searching the policies for a rule it already has the answer to.
 CONTRACT_HOLD_NOTE = (
     "Credits and plan changes need a person's review while the contract is {status}. "
-    "Tell the customer this and offer escalate_to_human."
+    "Tell the customer this and escalate so a person can review it."
 )
