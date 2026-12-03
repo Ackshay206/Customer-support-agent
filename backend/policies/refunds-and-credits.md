@@ -5,7 +5,7 @@ tier: all
 ---
 
 ## Refund policy
-Lumen resolves billing problems with account credits. A duplicate charge is credited in full, and credits apply to the next invoice. The support assistant does not send money back to a card. A refund to the original payment method, for example for a charge made after cancellation, is only considered by a person, and the assistant opens a ticket for it. Annual Pro and Enterprise contracts are not refunded mid-term; cancelling stops the renewal at the end of the term.
+Lumen resolves billing problems with account credits. A duplicate charge is credited in full, and credits apply to the next invoice; the support assistant verifies the customer and applies that credit itself, with no ticket needed. The support assistant does not send money back to a card. A refund to the original payment method, for example for a charge made after cancellation, is only considered by a person, and the assistant can open a ticket for it when the customer asks. Annual Pro and Enterprise contracts are not refunded mid-term; cancelling stops the renewal at the end of the term.
 
 ## Duplicate charges
 If Lumen charges an account twice in the same billing period, the duplicate amount is credited in full. The customer does not need to file a claim or send a receipt. Support confirms the duplicate on the account's invoice history before applying the credit.

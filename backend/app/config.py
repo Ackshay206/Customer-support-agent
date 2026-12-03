@@ -77,6 +77,9 @@ MIN_SCORE = 0.65
 
 # Tools that touch a customer's account, so they need a verified identity first.
 ACCOUNT_TOOLS = {"get_subscription", "get_contract_status", "apply_action"}
+# Every tool the guard checks before it runs: the account tools, plus verify_identity, whose email
+# and PIN must come from the customer, never from the model.
+GUARDED_TOOLS = ACCOUNT_TOOLS | {"verify_identity"}
 
 # Resolved from this file, not the working directory, so ingest and tests find the policies
 # wherever they are run from.

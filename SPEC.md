@@ -184,6 +184,13 @@ Because privacy is checked in code, the model can't read or change another custo
 if the customer types someone else's ID or the prompt is attacked. Scenario 3 (expired contract) is
 refused by code, not by the model following the prompt. (R5)
 
+The guard also checks `verify_identity` itself. The email and PIN must appear in something the customer
+wrote or said in this conversation, compared after normalizing spoken forms ("ava at acme dot test",
+"one one one one"). Otherwise it is refused with `MADE_UP_IDENTITY_NOTE`. A model that invents
+credentials could guess a real customer's and verify as them, so this can't rest on the prompt alone.
+Added after a live replay showed the model guessing credentials in 1 of 8 runs. Since then, in 8
+replays, the guard stopped one guess and none reached the CRM.
+
 If the model sends `verify_identity` and an account tool in one message, the guard refuses both and
 the model tries again one step at a time. That holds even when a customer is already verified:
 otherwise a message that verifies a new customer and reads the old customer's account in the same
