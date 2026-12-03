@@ -133,7 +133,7 @@ asking who they are again.
 
 ## 8. Open questions
 
-Defaults chosen while we wait for answers (see SPEC §1): Gemini as the agent model with GPT as the
+Defaults chosen while we wait for answers: Gemini as the agent model with GPT as the
 fallback, Supabase Postgres for both vectors (pgvector) and memory, Deepgram for voice, and Render +
 Vercel for hosting.
 

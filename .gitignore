@@ -29,3 +29,8 @@ backend/evals/runs/
 
 # local Claude Code settings
 .claude/settings.local.json
+
+# internal planning docs, kept locally
+SPEC.md
+PLAN.md
+CLAUDE.md
