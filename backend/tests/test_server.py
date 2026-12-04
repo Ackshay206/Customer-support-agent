@@ -1,4 +1,5 @@
 """Tests for the HTTP API, with an in-memory checkpointer and trace store instead of Supabase."""
+import asyncio
 import json
 import threading
 
@@ -89,6 +90,18 @@ def test_a_new_turn_stops_the_running_one_and_takes_over():
     waiter.join(timeout=5)
     assert second["stop"] is not None and not second["stop"].is_set()
     end_turn("s-cancel-0001", second["stop"])
+
+
+def test_a_dropped_connection_does_not_keep_the_session_locked(monkeypatch):
+    monkeypatch.setattr(server, "TURN_WAIT_SECONDS", 1)
+    client, _ = client_for(ai("first reply"), ai("second reply"))
+    chat = next(route.endpoint for route in client.app.routes if getattr(route, "path", "") == "/chat")
+    dropped = chat(server.ChatRequest(session_id=SESSION, text="first"))
+    loop = asyncio.new_event_loop()
+    loop.run_until_complete(anext(dropped.body_iterator))  # the browser reads one event, then hangs up
+    events = events_of(client.post("/chat", json={"session_id": SESSION, "text": "second"}))
+    loop.close()
+    assert events[-1]["type"] == "done"
 
 
 def test_a_visitor_over_the_rate_limit_gets_429(monkeypatch):

@@ -9,6 +9,7 @@ One turn runs per session at a time; the lock lives in this process, so the serv
 """
 import json
 import logging
+import queue
 import threading
 from collections.abc import Callable, Iterator
 from typing import Annotated, Literal
@@ -159,11 +160,12 @@ def create_app(
             log.exception("could not read today's spend")
             return False
 
-    def stream_turn(request: ChatRequest, turn: int) -> Iterator[str]:
-        """The SSE lines for one turn, holding the session's turn lock for as long as it runs."""
+    def run_turn(request: ChatRequest, turn: int, out: queue.Queue) -> None:
+        """Put one turn's events on out, then None, holding the session's turn lock for as long as it runs."""
         stop = start_turn(request.session_id)
         if stop is None:
-            yield sse({"type": "error", "kind": "busy", "message": BUSY_MESSAGE, "recoverable": True})
+            out.put({"type": "error", "kind": "busy", "message": BUSY_MESSAGE, "recoverable": True})
+            out.put(None)
             return
         saved = []
         try:
@@ -174,9 +176,19 @@ def create_app(
                 if event["type"] == "done":
                     record = {"turn": turn, "mode": request.mode, "events": saved, "totals": event["turn"]}
                     event = event | {"session": session_totals(request.session_id, turn, record)}
-                yield sse(event)
+                out.put(event)
         finally:
             end_turn(request.session_id, stop)
+            out.put(None)
+
+    def stream_turn(request: ChatRequest, turn: int) -> Iterator[str]:
+        """The turn's events as SSE lines."""
+        out: queue.Queue = queue.Queue()
+        # The turn runs in its own thread: when the browser hangs up, this generator is abandoned mid-yield
+        # and never resumed, which would leave the session locked if the turn ran inside it.
+        threading.Thread(target=run_turn, args=(request, turn, out), daemon=True).start()
+        while (event := out.get()) is not None:
+            yield sse(event)
 
     @app.post("/chat", dependencies=[Depends(rate_limited("chat"))])
     def chat(request: ChatRequest) -> StreamingResponse:
